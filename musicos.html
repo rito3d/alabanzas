@@ -23,6 +23,10 @@
   .siguiente { margin-top: 14px; font-size: 15px; }
   .vacio { text-align: center; color: var(--tenue); padding: 60px 10px; font-size: 18px; }
   select { width: auto; max-width: 55vw; padding: 8px 10px; }
+  .insts { display: flex; gap: 6px; overflow-x: auto; margin: 8px 0 2px; scrollbar-width: none; }
+  .insts::-webkit-scrollbar { display: none; }
+  .insts button { flex: none; border-radius: 99px; padding: 7px 13px; font-size: 14px; white-space: nowrap; }
+  .insts button.sel { background: var(--acento); color: #111; border-color: var(--acento); font-weight: 700; }
   .fotos { display: grid; grid-template-columns: repeat(auto-fill, minmax(110px, 1fr)); gap: 8px; margin-bottom: 12px; }
   .fotos:empty { display: none; }
   .fotos img { width: 100%; aspect-ratio: 3/4; object-fit: cover; border-radius: 10px; display: block; cursor: zoom-in; background: #fff; }
@@ -42,6 +46,7 @@
   <div class="cab">
     <h2 id="titulo">Esperando alabanza…</h2>
     <div class="tenue" id="sub"></div>
+    <div class="insts" id="insts"></div>
   </div>
   <div class="herram">
     <span class="tenue">Tono:</span>
@@ -116,7 +121,7 @@ function pintar() {
   $('sub').textContent = [quien && '🎤 ' + quien, c.autor, cu && '📅 ' + fechaBonita(cu.fecha, true)].filter(Boolean).join(' · ');
   $('tono').textContent = c.tono ? transponerAcorde(c.tono, p, latino) : (p > 0 ? '+' : '') + p;
   $('tonoOrig').textContent = c.tono && p ? `original ${transponerAcorde(c.tono, 0, latino)}` : '';
-  const secs = analizarLetra(textoMusicos(c));
+  const secs = analizarLetra(textoMusicos(c, miInst));
   pintarFotos(c);
   // qué sección corresponde a la pantalla en vivo
   const conLetra = secs.map((s, i) => s.lineas.some(l => l.letra.trim()) ? i : -1).filter(i => i >= 0);
@@ -143,18 +148,28 @@ function pintarSiguiente(c) {
   if (sig) $('siguiente').innerHTML = `<span class="tenue">Después:</span> <b>${escaparHTML(sig.titulo)}</b> ${sig.tono ? '· <span style="color:var(--acento)">' + escaparHTML(sig.tono) + '</span>' : ''} ${sig.cantante ? '· 🎤 ' + escaparHTML(sig.cantante) : ''}`;
 }
 let claveActual = '', turnoVisto = null;
+// mi instrumento: se ven sus acordes y sus fotos (si no tiene, los de General)
+let miInst = ''; try { miInst = localStorage.getItem('miInstrumento') || ''; } catch {}
+let instrumentos = INSTRUMENTOS_BASE.slice();
+const cargarInstrumentos = async () => { try { if (API.instrumentos) instrumentos = await API.instrumentos(); } catch {} pintarInsts(); };
+function pintarInsts() {
+  $('insts').innerHTML = [''].concat(instrumentos).map(x => `<button data-inst="${escaparHTML(x)}" class="${x === miInst ? 'sel' : ''}">${iconoInst(x)} ${escaparHTML(nombreInst(x))}</button>`).join('');
+}
+$('insts').onclick = e => { const b = e.target.closest('[data-inst]'); if (!b) return; miInst = b.dataset.inst; try { localStorage.setItem('miInstrumento', miInst); } catch {} fotosDe = null; pintarInsts(); pintar(); };
 // fotos de la partitura de la alabanza que se ve
 let fotosDe = null, fotosLista = [];
 const cacheFotos = new Map();
 async function pintarFotos(c) {
-  const clave = c.id + '|' + (+c.fotos || 0);
+  const clave = c.id + '|' + (+c.fotos || 0) + '|' + miInst;
   if (fotosDe === clave) return;
   fotosDe = clave; fotosLista = [];
   $('fotos').innerHTML = '';
   if (!+c.fotos || !API.fotos) return;
   try {
-    const l = cacheFotos.get(clave) || await API.fotos(c.id);
-    cacheFotos.set(clave, l);
+    const todas = cacheFotos.get(clave) || await API.fotos(c.id);
+    const mias = todas.filter(f => (f.instrumento || '') === miInst);
+    const l = mias.length ? mias : todas.filter(f => !f.instrumento);
+    cacheFotos.set(clave, todas);
     if (fotosDe !== clave) return;
     fotosLista = l;
     $('fotos').innerHTML = l.map((f, i) => `<img src="${f.img}" data-i="${i}" alt="Partitura ${i + 1}">`).join('');
@@ -175,9 +190,10 @@ escucharEventos({
   conexion: ok => $('conexion').classList.toggle('on', ok),
   estado: e => { estado = e; pintarSelector(); pintar(); },
   canciones: async () => { canciones = await API.canciones(); pintarSelector(); pintar(); },
-  programa: async () => { prog = await API.programa(); pintarSelector(); pintar(); }
+  programa: async () => { prog = await API.programa(); cargarInstrumentos(); pintarSelector(); pintar(); }
 });
-Promise.all([API.canciones(), API.programa()]).then(([c, p]) => { canciones = c; prog = p; pintarSelector(); pintar(); });
+pintarInsts();
+Promise.all([API.canciones(), API.programa()]).then(([c, p]) => { canciones = c; prog = p; cargarInstrumentos(); pintarSelector(); pintar(); });
 </script>
 </body>
 </html>

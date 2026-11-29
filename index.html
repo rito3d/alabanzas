@@ -189,6 +189,13 @@
   .hoy-parte.coros { color: #b46c00; }
 
   /* ======= Partituras ======= */
+  .inst-tabs { display: flex; gap: 6px; overflow-x: auto; padding: 2px 2px 10px; margin: 0 -4px 4px; scrollbar-width: none; }
+  .inst-tabs::-webkit-scrollbar { display: none; }
+  .inst-tabs button { flex: none; border-radius: 99px; padding: 9px 14px; font-size: 15px; font-weight: 600; white-space: nowrap; }
+  .inst-tabs button.sel { background: var(--navy); color: #fff; border-color: var(--navy); }
+  .inst-tabs button .pt { display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: var(--ok); margin-left: 6px; vertical-align: middle; }
+  .inst-tabs button.nuevo { border-style: dashed; color: var(--acento2); }
+  .copiar-gen { width: 100%; margin-bottom: 12px; white-space: normal; }
   .insignias { display: flex; gap: 5px; flex-wrap: wrap; margin-top: 5px; }
   .insignia { font-size: 12px; font-weight: 700; border-radius: 99px; padding: 2px 9px; background: rgba(31,157,99,.1); color: var(--ok); }
   .insignia.falta { background: #fdf1e5; color: #b46c00; }
@@ -318,20 +325,22 @@ Santo, santo…"></textarea>
   </section>
   <!-- ======= PARTITURA (fotos y acordes con clics) ======= -->
   <section id="pantallaPartitura" class="oculto">
+  <div class="inst-tabs" id="paInst"></div>
   <div class="ver-cab"><h2 id="paTitulo"></h2><div class="tenue" id="paSub"></div></div>
-  <div class="seccion-t">📷 Foto de la partitura</div>
+  <div class="seccion-t" id="paTitFotos">📷 Foto de la partitura</div>
   <div class="tarjeta pa-fotos">
     <div class="fotos" id="paFotos"></div>
     <label class="boton-foto">📷 Subir foto o imagen<input type="file" id="paArchivo" accept="image/*" multiple hidden></label>
     <div class="tenue" style="font-size:13px">Saca una foto a la partitura en papel, o elige una imagen o captura. Los músicos la ven aquí y en 🎸.</div>
   </div>
-  <div class="seccion-t">🎸 Acordes con clics</div>
+  <div class="seccion-t" id="paTitAc">🎸 Acordes con clics</div>
   <div class="pa-teclado">
     <div class="pa-tono"><span class="tenue">Tono de la alabanza</span><input id="paTono" placeholder="Ej: G" autocomplete="off"></div>
     <div class="chips" id="paAcordes"></div>
     <div class="tenue pa-ayuda" id="paAyuda"></div>
   </div>
   <div class="tarjeta pa-letra" id="paLetra"></div>
+  <div class="tenue" id="paQuitarInst" style="text-align:center;margin-top:8px"></div>
   <div class="acciones pa-guardar"><button id="paCancelar">Cancelar</button><button class="prim" id="paGuardar">💾 Guardar acordes</button></div>
 </section>
 </main>
@@ -479,6 +488,8 @@ Santo, santo…"></textarea>
     <h3>⚙️ Ajustes</h3>
     <label>Mi nombre (como aparece en “Quién la canta”)</label>
     <input id="ajNombre" list="listaCantantes" placeholder="Ej: Hna. Ana" autocomplete="off">
+    <label>Mi instrumento (para ver su partitura)</label>
+    <div class="chips" id="ajInst"></div>
     <div class="acciones"><a href="musicos.html" class="boton">🎸 Abrir la vista de músicos</a></div>
     <div class="ayuda"><b>🎼 Partituras:</b> los músicos eligen una alabanza (arriba salen las de hoy) y le ponen la foto de la partitura o los acordes con clics. Los acordes <b>nunca salen en la pantalla LED</b>.</div>
     <div class="acciones">
@@ -502,6 +513,8 @@ const $ = id => document.getElementById(id);
 function guardarLocal(k, v) { try { localStorage.setItem(k, v); } catch {} }
 function leerLocal(k) { try { return localStorage.getItem(k); } catch { return null; } }
 let miNombre = leerLocal('miNombre') || '';
+let miInst = leerLocal('miInstrumento') || '', instrumentos = INSTRUMENTOS_BASE.slice();
+const cargarInstrumentos = async () => { try { if (API.instrumentos) instrumentos = await API.instrumentos(); } catch {} };
 const esMio = nombre => !!miNombre && !!nombre && normalizar(nombre).includes(normalizar(miNombre));
 const inicial = n => escaparHTML(String(n).replace(/^(hn[oa]s?\.?|herman[oa]s?|pastor[a]?)\s+/i, '').charAt(0).toUpperCase() || '?');
 function actualizarNombres() { $('listaCantantes').innerHTML = nombresHermanos(canciones, prog).map(n => `<option value="${escaparHTML(n)}">`).join(''); }
@@ -647,7 +660,7 @@ function bloqueHoy(cu, conAc) {
       const pasos = semitonos(c.tono, tono) || 0;
       const tonoVer = conAc && tono ? (c.tono ? transponerAcorde(c.tono, pasos, latinoHoy) : tono) : tono;
       const cuerpo = conAc
-        ? `${+c.fotos ? `<button class="chico" data-partitura="${c.id}" style="margin-bottom:10px">📷 Ver la partitura (${+c.fotos} foto${+c.fotos > 1 ? 's' : ''})</button>` : ''}<div class="vista-acordes">${analizarLetra(textoMusicos(c)).map(s => `<div class="sec">${htmlSeccionAcordes(s, pasos, latinoHoy)}</div>`).join('') || '<span class="tenue">Sin letra</span>'}</div>${c.notas ? `<div class="notas">📝 ${escaparHTML(c.notas)}</div>` : ''}`
+        ? `${+c.fotos ? `<button class="chico" data-partitura="${c.id}" style="margin-bottom:10px">📷 Ver la partitura (${+c.fotos} foto${+c.fotos > 1 ? 's' : ''})</button>` : ''}<div class="vista-acordes">${analizarLetra(textoMusicos(c, miInst)).map(s => `<div class="sec">${htmlSeccionAcordes(s, pasos, latinoHoy)}</div>`).join('') || '<span class="tenue">Sin letra</span>'}</div>${c.notas ? `<div class="notas">📝 ${escaparHTML(c.notas)}</div>` : ''}`
         : `<div class="letra-limpia">${letraLimpiaHTML(c.letra)}</div>`;
       h += `<div class="tarjeta hoy-cancion ${esMio(x.cantante) ? 'mio' : ''}" id="hoy-${x.id}">
         <div class="cab"><span class="n">${num.get(x.id)}</span>
@@ -883,7 +896,12 @@ $('lista').onclick = async e => {
   const el = e.target.closest('[data-id]');
   if (el && !el.classList.contains('tenue')) abrir(el.dataset.id);
 };
+function pintarAjInst() {
+  $('ajInst').innerHTML = [''].concat(instrumentos).map(x => `<button data-aj-inst="${escaparHTML(x)}" class="${x === miInst ? 'sel' : ''}">${x ? iconoInst(x) + ' ' + escaparHTML(x) : 'Ninguno'}</button>`).join('');
+}
+$('ajInst').onclick = e => { const b = e.target.closest('[data-aj-inst]'); if (!b) return; miInst = b.dataset.ajInst; guardarLocal('miInstrumento', miInst); pintarAjInst(); };
 function pedirNombre() {
+  pintarAjInst();
   $('ajNombre').value = miNombre;
   $('modalAjustes').classList.remove('oculto');
   setTimeout(() => $('ajNombre').focus(), 50);
@@ -899,6 +917,7 @@ const mezcladas = () => canciones.filter(c => tieneAcordes(c.letra));
 function insignias(c) {
   const b = [];
   if (tieneAcordes(textoMusicos(c))) b.push('<span class="insignia">🎸 Acordes</span>');
+  for (const [k, v] of Object.entries(c.acordesInst || {})) if (tieneAcordes(v)) b.push(`<span class="insignia">${iconoInst(k)} ${escaparHTML(k)}</span>`);
   if (+c.fotos) b.push(`<span class="insignia">📷 ${+c.fotos} foto${+c.fotos > 1 ? 's' : ''}</span>`);
   return `<div class="insignias">${b.join('') || '<span class="insignia falta">Sin partitura</span>'}</div>`;
 }
@@ -946,13 +965,62 @@ const palabras = t => { const r = [], re = /\S+/g; let m; while ((m = re.exec(t)
 function abrirPartitura(id, volver) {
   const c = cancionDe(id); if (!c) return;
   actual = c;
-  pa = { id, modelo: modeloPartitura(c.letra, textoMusicos(c)), sel: '', borrar: false, extra: [], cambios: false, fotos: null, volver: volver || (pantalla === 'ver' ? 'ver' : 'lista') };
+  pa = { id, inst: instrumentos.includes(miInst) ? miInst : '', modelos: {}, sel: '', borrar: false, extra: [], cambios: false, fotos: null, volver: volver || (pantalla === 'ver' ? 'ver' : 'lista') };
   $('paTitulo').textContent = c.titulo;
   $('paSub').textContent = [c.cantante && '🎤 ' + c.cantante, c.autor].filter(Boolean).join(' · ');
   $('paTono').value = c.tono || '';
-  pintarTeclado(); pintarPaLetra(); pintarFotos(); cargarFotos();
+  pintarInst(); pintarTeclado(); pintarPaLetra(); pintarFotos(); cargarFotos();
   mostrar('partitura');
 }
+// cada instrumento tiene su propia partitura ('' = General, para todos)
+function modeloDe(inst) {
+  if (!pa.modelos[inst]) {
+    const c = cancionDe(pa.id) || {};
+    pa.modelos[inst] = modeloPartitura(c.letra, inst ? (c.acordesInst || {})[inst] || '' : textoMusicos(c));
+  }
+  return pa.modelos[inst];
+}
+const M = () => modeloDe(pa.inst);
+const conAcordes = m => m.lineas.some(l => l.ac && l.ac.length) || m.final.length > 0;
+function tieneContenido(inst) {
+  const c = cancionDe(pa.id) || {};
+  const ac = pa.modelos[inst] ? conAcordes(pa.modelos[inst]) : tieneAcordes(inst ? (c.acordesInst || {})[inst] || '' : textoMusicos(c));
+  return ac || (pa.fotos || []).some(f => f.instrumento === inst);
+}
+function pintarInst() {
+  $('paInst').innerHTML = [''].concat(instrumentos).map(x => `<button data-inst="${escaparHTML(x)}" class="${x === pa.inst ? 'sel' : ''}">${iconoInst(x)} ${escaparHTML(nombreInst(x))}${tieneContenido(x) ? '<span class="pt"></span>' : ''}</button>`).join('')
+    + '<button class="nuevo" data-inst-nuevo="1">＋ Instrumento</button>';
+  const et = pa.inst ? ` · ${iconoInst(pa.inst)} ${pa.inst}` : ' · para todos';
+  $('paTitFotos').textContent = '📷 Foto de la partitura' + et;
+  $('paTitAc').textContent = '🎸 Acordes con clics' + et;
+  $('paQuitarInst').innerHTML = pa.inst && !tieneContenido(pa.inst) ? `<a href="#" data-inst-quitar="1">✖ Quitar «${escaparHTML(pa.inst)}» de la lista de instrumentos</a>` : '';
+  const sel = $('paInst').querySelector('.sel'); sel && sel.scrollIntoView({ block: 'nearest', inline: 'center' });
+}
+function cambiarInst(inst) {
+  pa.inst = inst; pa.sel = ''; pa.borrar = false;
+  miInst = inst; guardarLocal('miInstrumento', inst);
+  pintarInst(); pintarTeclado(); pintarPaLetra(); pintarFotos();
+}
+$('paInst').onclick = async e => {
+  const b = e.target.closest('button'); if (!b) return;
+  if (b.dataset.instNuevo) {
+    const n = (prompt('Nombre del instrumento (ej: Bajo, Violín, Saxofón, Batería)') || '').replace(/[.\/\[\]*`~]/g, '').trim().slice(0, 30);
+    if (!n) return;
+    const ya = instrumentos.find(x => normalizar(x) === normalizar(n));
+    if (!ya) instrumentos = API.guardarInstrumentos ? await API.guardarInstrumentos(instrumentos.concat(n)) : instrumentos.concat(n);
+    return cambiarInst(ya || n);
+  }
+  cambiarInst(b.dataset.inst);
+};
+$('paQuitarInst').onclick = async e => {
+  if (!e.target.closest('[data-inst-quitar]')) return;
+  e.preventDefault();
+  if (!pa.inst || !confirm(`¿Quitar «${pa.inst}» de la lista de instrumentos?`)) return;
+  const quitar = pa.inst;
+  instrumentos = API.guardarInstrumentos ? await API.guardarInstrumentos(instrumentos.filter(x => x !== quitar)) : instrumentos.filter(x => x !== quitar);
+  delete pa.modelos[quitar];
+  cambiarInst('');
+};
 function salirDePartitura(sinPreguntar) {
   if (!sinPreguntar && pa && pa.cambios && !confirm('Tienes acordes sin guardar. ¿Salir sin guardar?')) return;
   const volver = pa ? pa.volver : 'lista', id = pa && pa.id;
@@ -963,7 +1031,7 @@ function salirDePartitura(sinPreguntar) {
 function pintarTeclado() {
   let base = acordesDelTono($('paTono').value);
   if (!base.length) base = ['C', 'D', 'Em', 'F', 'G', 'Am', 'Bm', 'E7'];
-  const usados = pa.modelo.lineas.flatMap(l => (l.ac || []).map(x => x[1])).filter(a => esAcorde(sinMarcas(a)));
+  const usados = M().lineas.flatMap(l => (l.ac || []).map(x => x[1])).filter(a => esAcorde(sinMarcas(a)));
   const lista = [...new Set(base.concat(usados, pa.extra))];
   if (!pa.sel) pa.sel = base[0];
   $('paAcordes').innerHTML = lista.map(a => `<button data-ac="${escaparHTML(a)}" class="${!pa.borrar && a === pa.sel ? 'sel' : ''}">${escaparHTML(a)}</button>`).join('')
@@ -983,13 +1051,14 @@ $('paAcordes').onclick = e => {
 };
 $('paTono').oninput = () => { pa.cambios = true; pa.sel = ''; pintarTeclado(); };
 function pintarPaLetra() {
-  const m = pa.modelo;
+  const m = M();
   if (!m.lineas.some(l => l.tipo === 'letra')) {
     $('paLetra').innerHTML = '<div class="vacio">Esta alabanza todavía no tiene letra.<br>Puedes subir la foto de la partitura, o escribir la letra con ✏️ Editar.</div>';
     return;
   }
+  const copiar = pa.inst && !conAcordes(m) && conAcordes(modeloDe('')) ? '<button class="copiar-gen" data-copiar-gen="1">📋 Copiar acordes de General</button>' : '';
   const antes = (lineas, attr) => `<div class="pa-antes"><span>${lineas.map(escaparHTML).join('\n')}</span><button class="mini" ${attr} title="Quitar">✖</button></div>`;
-  $('paLetra').innerHTML = m.lineas.map((l, i) => {
+  $('paLetra').innerHTML = copiar + m.lineas.map((l, i) => {
     if (l.tipo === 'blanco') return '<div class="pa-blanco"></div>';
     if (l.tipo === 'etq') return `<div class="etq">${escaparHTML(l.texto)}</div>`;
     const ws = palabras(l.texto), grupos = ws.map(() => []), fin = [];
@@ -1004,14 +1073,15 @@ function pintarPaLetra() {
   }).join('') + (m.final.length ? antes(m.final, 'data-quitar-final="1"') : '');
 }
 $('paLetra').onclick = e => {
+  if (e.target.closest('[data-copiar-gen]')) { pa.modelos[pa.inst] = JSON.parse(JSON.stringify(modeloDe(''))); pa.cambios = true; pintarInst(); return pintarPaLetra(); }
   const q = e.target.closest('[data-quitar-antes],[data-quitar-final]');
   if (q) {
     if (!confirm('¿Quitar esta línea de acordes?')) return;
-    if (q.dataset.quitarFinal) pa.modelo.final = []; else pa.modelo.lineas[+q.dataset.quitarAntes].antes = [];
+    if (q.dataset.quitarFinal) M().final = []; else M().lineas[+q.dataset.quitarAntes].antes = [];
     pa.cambios = true; return pintarPaLetra();
   }
   const p = e.target.closest('.pa-p'); if (!p) return;
-  const l = pa.modelo.lineas[+p.dataset.l], ws = palabras(l.texto);
+  const l = M().lineas[+p.dataset.l], ws = palabras(l.texto);
   const finCol = ws.length ? ws[ws.length - 1].ini + ws[ws.length - 1].w.length : 0;
   const esFin = p.dataset.w === 'fin', j = +p.dataset.w;
   // columnas que pertenecen a esta palabra (o al final de la línea)
@@ -1020,13 +1090,18 @@ $('paLetra').onclick = e => {
   if (pa.borrar) { if (!aqui.length) return; l.ac = resto; }
   else if (aqui.length === 1 && aqui[0][1] === pa.sel) l.ac = resto;
   else l.ac = resto.concat([[esFin ? finCol + 1 : ws[j].ini, pa.sel]]);
-  pa.cambios = true; pintarPaLetra();
+  pa.cambios = true; pintarPaLetra(); pintarInst();
 };
 $('paGuardar').onclick = async () => {
   const c = cancionDe(pa.id); if (!c) return;
   $('paGuardar').disabled = true;
   try {
-    await API.guardarCancion({ ...c, letra: letraSinAcordes(c.letra), acordes: textoPartitura(pa.modelo), tono: $('paTono').value.trim() });
+    const datos = { ...c, letra: letraSinAcordes(c.letra), tono: $('paTono').value.trim() };
+    if (pa.modelos['']) datos.acordes = textoPartitura(pa.modelos['']);
+    const porInst = { ...(c.acordesInst || {}) };
+    for (const [k, m] of Object.entries(pa.modelos)) if (k) { const t = textoPartitura(m); if (t) porInst[k] = t; else delete porInst[k]; }
+    datos.acordesInst = porInst;
+    await API.guardarCancion(datos);
     canciones = await API.canciones();
     aviso('Acordes guardados ✔ Los músicos ya los ven');
     salirDePartitura(true);
@@ -1037,13 +1112,13 @@ $('paCancelar').onclick = () => salirDePartitura();
 
 // ---- fotos de la partitura ----
 function pintarFotos() {
-  const f = pa.fotos;
+  const f = pa.fotos && pa.fotos.filter(x => x.instrumento === pa.inst);
   $('paFotos').innerHTML = f === null ? (+(cancionDe(pa.id) || {}).fotos ? '<span class="tenue">Cargando fotos…</span>' : '')
     : f.map((x, i) => `<div class="foto"><img src="${x.img}" data-ver-foto="${i}" alt="Partitura ${i + 1}"><button data-borrar-foto="${x.id}" title="Borrar foto">✖</button></div>`).join('');
 }
 async function cargarFotos() {
   const id = pa.id;
-  try { const f = await API.fotos(id); if (pa && pa.id === id) { pa.fotos = f; pintarFotos(); } }
+  try { const f = await API.fotos(id); if (pa && pa.id === id) { pa.fotos = f.map(x => ({ instrumento: '', ...x })); pintarFotos(); pintarInst(); } }
   catch (x) { if (pa && pa.id === id) $('paFotos').innerHTML = `<span class="tenue">No se pudieron abrir las fotos (${escaparHTML(x.code || x.message)}).</span>`; }
 }
 // achica la foto (máx. ~1600 px) para que pese poco y se guarde rápido
@@ -1073,19 +1148,19 @@ $('paArchivo').onchange = async e => {
   for (const a of archivos) {
     try {
       aviso('Subiendo foto…');
-      const f = await API.agregarFoto(id, await comprimirImagen(a));
-      if (pa && pa.id === id) { pa.fotos = (pa.fotos || []).concat(f); pintarFotos(); }
+      const inst = pa.inst, f = await API.agregarFoto(id, await comprimirImagen(a), inst);
+      if (pa && pa.id === id) { pa.fotos = (pa.fotos || []).concat({ ...f, instrumento: inst }); pintarFotos(); pintarInst(); }
       aviso('Foto guardada ✔');
     } catch (x) { aviso('No se pudo subir: ' + x.message, true); }
   }
 };
 $('paFotos').onclick = async e => {
   const v = e.target.closest('[data-ver-foto]');
-  if (v) return verFoto(pa.fotos[+v.dataset.verFoto].img);
+  if (v) return verFoto(pa.fotos.filter(x => x.instrumento === pa.inst)[+v.dataset.verFoto].img);
   const b = e.target.closest('[data-borrar-foto]');
   if (b && confirm('¿Borrar esta foto de la partitura?')) {
     await API.borrarFoto(pa.id, b.dataset.borrarFoto);
-    pa.fotos = pa.fotos.filter(x => x.id !== b.dataset.borrarFoto); pintarFotos(); aviso('Foto borrada');
+    pa.fotos = pa.fotos.filter(x => x.id !== b.dataset.borrarFoto); pintarFotos(); pintarInst(); aviso('Foto borrada');
   }
 };
 function verFoto(src) { $('visorImg').src = src; $('visor').classList.remove('zoom'); $('visor').classList.remove('oculto'); }
@@ -1114,7 +1189,7 @@ function pintarVer() {
     .forEach(t => tonos.set(t.cantante, tonoTurno(t, c)));
   $('verTonos').innerHTML = tonos.size > 1 ? [...tonos].map(([n, t]) => `<span class="chip tono-chip" data-tono="${escaparHTML(t)}" style="padding-right:11px"><span>${escaparHTML(n)}</span><b class="tonoT">${escaparHTML(t)}</b></span>`).join('') : '';
   $('tonoActual').textContent = c.tono ? transponerAcorde(c.tono, pasos, latino) : (pasos > 0 ? '+' : '') + pasos;
-  const secs = analizarLetra(textoMusicos(c));
+  const secs = analizarLetra(textoMusicos(c, miInst));
   $('btnPartitura').textContent = '🎼 Partitura' + (+c.fotos ? ' · 📷 ' + c.fotos : '');
   $('vistaLetra').innerHTML = secs.length ? secs.map(s => `<div class="sec">${htmlSeccionAcordes(s, pasos, latino)}</div>`).join('') : '<span class="tenue">Sin letra</span>';
   $('vistaLetra').style.fontSize = tamLetra + 'px';
@@ -1499,16 +1574,18 @@ function repintar() {
   // no se repinta detrás de una ventana abierta (para no perder lo que se está haciendo)
   if (pantalla === 'lista' && !hayModalAbierto()) pintarLista();
   if (pantalla === 'ver' && actual) { actual = cancionDe(actual.id) || actual; pintarVer(); }
+  if (pantalla === 'partitura' && pa) pintarInst();
 }
 async function cargar() {
   try { [canciones, estado, prog] = await Promise.all([API.canciones(), API.estado(), API.programa()]); } catch {}
+  await cargarInstrumentos();
   irATab('inicio');
 }
 escucharEventos({
   conexion: ok => $('conexion').classList.toggle('on', ok),
   estado: e => { estado = e; },
   canciones: async () => { canciones = await API.canciones(); repintar(); },
-  programa: async () => { prog = await API.programa(); repintar(); }
+  programa: async () => { prog = await API.programa(); await cargarInstrumentos(); repintar(); }
 });
 cargar();
 </script>

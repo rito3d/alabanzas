@@ -78,6 +78,7 @@ const docCulto = doc(db, 'grupos', codigo, 'estado', 'culto');
 const colFotos = collection(db, 'grupos', codigo, 'partituras');
 
 let canciones = [], todas = new Map(), estado = { listaCulto: [], cancionId: null, seccion: 0, cantante: '' };
+let instrumentos = null; // lista del grupo (estado/instrumentos); null = la de siempre
 let progDocs = new Map();
 const oyentes = [];
 const disparar = (tipo, datos) => { for (const m of oyentes) if (m[tipo]) { try { m[tipo](datos); } catch (e) { console.error(e); } } };
@@ -114,6 +115,7 @@ onSnapshot(colEstado, snap => {
   for (const ch of snap.docChanges()) {
     const id = ch.doc.id, d = ch.doc.data() || {};
     if (/^(c_|t_|p_|b_|pl_)/.test(id)) { if (ch.type === 'removed') progDocs.delete(id); else progDocs.set(id, d); cambioProg = true; }
+    else if (id === 'instrumentos') { instrumentos = Array.isArray(d.lista) ? d.lista : null; cambioProg = true; }
     else if (id === 'envivo') { estado.cancionId = d.cancionId || null; estado.seccion = +d.seccion || 0; estado.cantante = d.cantante || ''; estado.tono = d.tono || ''; cambioEstado = true; }
   }
   if (cambioProg) disparar('programa', {});
@@ -128,7 +130,11 @@ const limpiar = c => ({
   tono: String(c.tono || '').trim().slice(0, 12), autor: String(c.autor || '').trim().slice(0, 100),
   letra: String(c.letra || '').replace(/\r\n/g, '\n').slice(0, 30000), notas: String(c.notas || '').trim().slice(0, 500),
   // acordes para los músicos (aparte de la letra de la LED) y cuántas fotos de partitura tiene
-  acordes: String(c.acordes || '').replace(/\r\n/g, '\n').slice(0, 40000), fotos: Math.max(0, Math.round(+c.fotos || 0))
+  acordes: String(c.acordes || '').replace(/\r\n/g, '\n').slice(0, 40000), fotos: Math.max(0, Math.round(+c.fotos || 0)),
+  // acordes propios de cada instrumento: { Piano: '...', Trompeta: '...' }
+  acordesInst: Object.fromEntries(Object.entries(c.acordesInst && typeof c.acordesInst === 'object' ? c.acordesInst : {})
+    .map(([k, v]) => [String(k).replace(/[.\/\[\]*`~]/g, '').trim().slice(0, 30), String(v || '').replace(/\r\n/g, '\n').slice(0, 40000)])
+    .filter(([k, v]) => k && v).slice(0, 20))
 });
 function guardarCulto(lista) {
   estado.listaCulto = lista;
@@ -214,24 +220,33 @@ window.API = {
     if (estado.listaCulto.includes(id)) guardarCulto(estado.listaCulto.filter(x => x !== id));
     return { ok: true };
   },
+  // ---- instrumentos del grupo (pestañas de partituras) ----
+  async instrumentos() { await primeraCarga; return (instrumentos || INSTRUMENTOS_BASE).slice(); },
+  async guardarInstrumentos(lista) {
+    lista = [...new Set((lista || []).map(x => String(x).replace(/[.\/\[\]*`~]/g, '').trim().slice(0, 30)).filter(Boolean))].slice(0, 20);
+    instrumentos = lista;
+    setDoc(doc(colEstado, 'instrumentos'), { lista, actualizada: new Date().toISOString(), sello: serverTimestamp() }).catch(fallo);
+    disparar('programa', {});
+    return lista;
+  },
   // ---- fotos de partituras ----
   async fotos(cancionId) {
     const snap = await getDocs(query(colFotos, where('cancionId', '==', cancionId)));
-    return snap.docs.map(d => ({ id: d.id, ...d.data() })).filter(f => !f.borrada && f.img).sort((a, b) => a.orden - b.orden).map(({ id, img }) => ({ id, img }));
+    return snap.docs.map(d => ({ id: d.id, ...d.data() })).filter(f => !f.borrada && f.img).sort((a, b) => a.orden - b.orden).map(({ id, img, instrumento }) => ({ id, img, instrumento: instrumento || '' }));
   },
-  async agregarFoto(cancionId, img) {
+  async agregarFoto(cancionId, img, instrumento) {
     if (!/^data:image\//.test(img) || img.length > 950000) throw new Error('La foto es muy grande');
     const ref = doc(colFotos), c = todas.get(cancionId);
     const contar = n => { if (!c) return; const t = todas.get(cancionId); t.fotos = Math.max(0, (+t.fotos || 0) + n);
       setDoc(doc(colCanciones, cancionId), { fotos: t.fotos, sello: serverTimestamp() }, { merge: true }).catch(fallo);
       canciones = [...todas.values()].filter(x => !x.borrada).map(({ sello, borrada, ...x }) => x); disparar('canciones', {}); };
-    setDoc(ref, { cancionId, img, orden: Date.now(), borrada: false, sello: serverTimestamp() }).catch(e => {
+    setDoc(ref, { cancionId, img, instrumento: String(instrumento || '').slice(0, 30), orden: Date.now(), borrada: false, sello: serverTimestamp() }).catch(e => {
       contar(-1);
       if (e.code === 'permission-denied') { console.error(e); window.aviso && aviso('Firebase no deja guardar fotos: falta permitir «partituras» en las reglas (ver LEEME)', true); }
       else fallo(e);
     });
     contar(1);
-    return { id: ref.id, img };
+    return { id: ref.id, img, instrumento: String(instrumento || '') };
   },
   async borrarFoto(cancionId, id) {
     setDoc(doc(colFotos, id), { cancionId, img: '', borrada: true, sello: serverTimestamp() }).catch(fallo);

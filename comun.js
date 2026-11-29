@@ -285,7 +285,13 @@ function diapositivas(cancion) {
 // ---------- Letra y acordes por separado ----------
 // La letra (campo "letra") es la que sale en la pantalla LED: sin acordes.
 // Los acordes de los músicos van aparte (campo "acordes"), con la letra debajo de cada línea de acordes.
-const textoMusicos = c => (c && (c.acordes || c.letra)) || '';
+// inst = instrumento ('' = General). Si ese instrumento no tiene acordes propios, se usan los generales.
+const textoMusicos = (c, inst) => (c && ((inst && c.acordesInst && c.acordesInst[inst]) || c.acordes || c.letra)) || '';
+// Instrumentos: cada uno puede tener su propia partitura (fotos y acordes)
+const INSTRUMENTOS_BASE = ['Piano', 'Guitarra', 'Trompeta'];
+const ICONOS_INST = { piano: '🎹', teclado: '🎹', guitarra: '🎸', bajo: '🎸', 'guitarra electrica': '🎸', trompeta: '🎺', trombon: '🎺', saxofon: '🎷', saxo: '🎷', violin: '🎻', bateria: '🥁', percusion: '🥁', flauta: '🪈', voz: '🎤', coros: '🎤', acordeon: '🪗' };
+const iconoInst = n => n ? (ICONOS_INST[normalizar(n).trim()] || '🎼') : '📄';
+const nombreInst = n => n || 'General';
 const soloSignos = t => !/[\p{L}\p{N}]/u.test(t);
 function tieneAcordes(texto) { return analizarLetra(texto).some(s => s.lineas.some(l => l.acordes)); }
 
