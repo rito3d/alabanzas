@@ -12,8 +12,8 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Alabanzas">
-<script src="instalar.js?v=8" defer></script>
-<link rel="stylesheet" href="estilo.css?v=8">
+<script src="instalar.js?v=9" defer></script>
+<link rel="stylesheet" href="estilo.css?v=9">
 <style>
   /* ======= tema claro (la vista de músicos sigue oscura) ======= */
   :root {
@@ -499,11 +499,11 @@ Santo, santo…"></textarea>
   </div>
 </div>
 
-<script src="config.js?v=8"></script>
-<script src="comun.js?v=8"></script>
-<script src="biblia.js?v=8"></script>
+<script src="config.js?v=9"></script>
+<script src="comun.js?v=9"></script>
+<script src="biblia.js?v=9"></script>
 <script type="module">
-import './nube.js?v=8';
+import './nube.js?v=9';
 
 let canciones = [], estado = {}, prog = { cultos: [], turnos: [], participaciones: [], bloques: [], plantillas: [] };
 let tab = 'inicio', equipoModo = 'hermanos', verPasados = false;
@@ -829,6 +829,20 @@ function pintarLista() {
 // ---------- clics en la lista ----------
 async function guardarItem(x) { return x.es === 'bloque' ? API.guardarBloque(x) : API.guardarTurno(x); }
 $('lista').onclick = async e => {
+  const ti = e.target.closest('[data-inst-lista],[data-inst-nuevo-lista]');
+  if (ti) {
+    if (ti.dataset.instNuevoLista) {
+      const n = (prompt('Nombre del instrumento (ej: Bajo, Violín, Saxofón, Batería)') || '').replace(/[.\/\[\]*`~]/g, '').trim().slice(0, 30);
+      if (!n) return;
+      const ya = instrumentos.find(x => normalizar(x) === normalizar(n));
+      if (!ya) instrumentos = API.guardarInstrumentos ? await API.guardarInstrumentos(instrumentos.concat(n)) : instrumentos.concat(n);
+      miInst = ya || n;
+    } else miInst = ti.dataset.instLista;
+    guardarLocal('miInstrumento', miInst);
+    pintarLista();
+    const sel = $('listaInst') && $('listaInst').querySelector('.sel'); sel && sel.scrollIntoView({ block: 'nearest', inline: 'center' });
+    return;
+  }
   const a = e.target.closest('[data-modo],[data-tam],[data-notacion],[data-ir],[data-dia],[data-semana],[data-crear-dia],[data-ir-dia],[data-ver-mes],[data-poner-nombre],[data-eq],[data-usar-pl],[data-borrar-pl],[data-partitura],[data-part-culto],[data-separar]');
   if (a) {
     e.preventDefault();
@@ -916,8 +930,10 @@ let partCulto = '', pa = null;
 const mezcladas = () => canciones.filter(c => tieneAcordes(c.letra));
 function insignias(c) {
   const b = [];
-  if (tieneAcordes(textoMusicos(c))) b.push('<span class="insignia">🎸 Acordes</span>');
-  for (const [k, v] of Object.entries(c.acordesInst || {})) if (tieneAcordes(v)) b.push(`<span class="insignia">${iconoInst(k)} ${escaparHTML(k)}</span>`);
+  const propios = miInst && tieneAcordes((c.acordesInst || {})[miInst] || '');
+  if (propios) b.push(`<span class="insignia">${iconoInst(miInst)} Acordes de ${escaparHTML(miInst)}</span>`);
+  else if (tieneAcordes(textoMusicos(c))) b.push('<span class="insignia">📄 Acordes generales</span>');
+  if (!miInst) for (const [k, v] of Object.entries(c.acordesInst || {})) if (tieneAcordes(v)) b.push(`<span class="insignia">${iconoInst(k)} ${escaparHTML(k)}</span>`);
   if (+c.fotos) b.push(`<span class="insignia">📷 ${+c.fotos} foto${+c.fotos > 1 ? 's' : ''}</span>`);
   return `<div class="insignias">${b.join('') || '<span class="insignia falta">Sin partitura</span>'}</div>`;
 }
@@ -929,7 +945,9 @@ function pintarPartituras(cont) {
   const q = normalizar($('buscar').value);
   const prox = cultosOrdenados(prog).proximos.filter(cu => turnosDe(prog, cu.id).some(t => hay(t.cancionId)));
   if (!prox.some(cu => cu.id === partCulto)) partCulto = prox[0] ? prox[0].id : '';
-  let h = '';
+  // pestañas de instrumentos: cada uno ve y pone su propia partitura
+  let h = `<div class="inst-tabs" id="listaInst">${[''].concat(instrumentos).map(x => `<button data-inst-lista="${escaparHTML(x)}" class="${x === miInst ? 'sel' : ''}">${iconoInst(x)} ${escaparHTML(nombreInst(x))}</button>`).join('')}<button class="nuevo" data-inst-nuevo-lista="1">＋ Instrumento</button></div>
+    <div class="tenue" style="margin:-4px 4px 10px;font-size:13px">${miInst ? `Partituras para <b>${iconoInst(miInst)} ${escaparHTML(miInst)}</b>. Toca una alabanza para ponerle su foto o sus acordes.` : 'Partitura <b>General</b> (para todos). Elige tu instrumento arriba para ver y poner la suya.'}</div>`;
   const mal = mezcladas();
   if (mal.length && !q) h += `<div class="tarjeta aviso-part">⚠️ <b>${mal.length} alabanza${mal.length > 1 ? 's tienen' : ' tiene'}</b> los acordes mezclados con la letra, y por eso pueden salir en la pantalla LED.
     <button class="prim chico" data-separar="1">✂️ Separar ahora</button></div>`;
