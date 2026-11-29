@@ -152,14 +152,26 @@ const RE_ACORDE = new RegExp('^' + RAIZ + '((?:maj|min|dim|aug|sus|add|m|M|°|º
 
 function esAcorde(t) { return RE_ACORDE.test(t); }
 
-// Una línea es de acordes si TODAS sus palabras son acordes (o separadores como | - x2)
+// Palabras de etiquetas de partes (español, francés e inglés)
+const PALABRAS_ETQ = 'intro|verso|estrofa|coro|pre-?coro|precoro|puente|final|outro|interludio|instrumental|tag|solo|vamp|refr[aá]n|couplet|refrain|pont|pr[ée]-?refrain|verse|chorus|bridge|coda|ending';
+// separadores que pueden ir en una línea de acordes: | - / x2 (x2) 2x (bis) N.C. % *
+const RE_SEPARADOR = /^(\|+:?|:\|+|-+|–|\/|\*+|\.+|:|%|x\s?\d+|\d+x|\(\s*x?\s?\d+\s*x?\s*\)|\(?bis\)?|n\.?c\.?)$/i;
+const RE_ETQ_SUELTA = new RegExp('^(' + PALABRAS_ETQ + ')\\d*:?$', 'i');
+// "(Gm)" o "|G" también cuentan como acorde
+const sinMarcas = t => t.replace(/^[(|]+|[)|]+$/g, '');
+
+// Una línea es de acordes si TODAS sus palabras son acordes (o separadores como | - x2 bis).
+// También vale "Intro: G D Em" (etiqueta seguida de acordes).
 function esLineaAcordes(linea) {
-  const tokens = linea.trim().split(/\s+/).filter(Boolean);
+  let tokens = linea.trim().split(/\s+/).filter(Boolean);
   if (!tokens.length) return false;
+  if (tokens.length > 1 && RE_ETQ_SUELTA.test(tokens[0])) tokens = tokens.slice(1);
   let acordes = 0;
   for (const t of tokens) {
-    if (/^(\||-|\/|x\d+|\(x\d+\)|%)$/i.test(t)) continue;
-    if (!esAcorde(t)) return false;
+    if (RE_SEPARADOR.test(t)) continue;
+    const a = sinMarcas(t);
+    if (!a) continue;
+    if (!esAcorde(a)) return false;
     acordes++;
   }
   return acordes > 0;
@@ -185,7 +197,8 @@ function transponerLineaAcordes(linea, pasos, aLatino) {
   let salida = '';
   const re = /\S+/g; let m;
   while ((m = re.exec(linea))) {
-    const nuevo = esAcorde(m[0]) ? transponerAcorde(m[0], pasos, aLatino) : m[0];
+    const t = m[0], a = sinMarcas(t), i = t.indexOf(a);
+    const nuevo = a && esAcorde(a) ? t.slice(0, i) + transponerAcorde(a, pasos, aLatino) + t.slice(i + a.length) : t;
     let col = m.index;
     if (salida.length > col) col = salida.length + (salida.length ? 1 : 0);
     salida = salida.padEnd(col, ' ') + nuevo;
@@ -194,13 +207,14 @@ function transponerLineaAcordes(linea, pasos, aLatino) {
 }
 
 // ---------- Secciones ----------
-// Etiquetas: "Coro:", "[Coro]", "Verso 1:", "Puente:", "Intro:", etc.
-const RE_ETIQUETA = /^\s*(?:\[([^\]]+)\]|((?:intro|verso|estrofa|coro|pre-?coro|precoro|puente|final|outro|interludio|instrumental|tag|solo|vamp|refr[aá]n)[^:]{0,20}):)\s*$/i;
+// Etiquetas: "Coro:", "[Coro]", "Verso 1:", "Puente:", "Intro:", "Refrain :", "Couplet 2", etc.
+const RE_ETIQUETA = new RegExp('^\\s*(?:\\[([^\\]]+)\\]|((?:' + PALABRAS_ETQ + ')[^:]{0,20}?)\\s*:' +
+  '|((?:intro|verso|estrofa|coro|pre-?coro|precoro|puente|interludio|instrumental|couplet|refrain|pont|pr[ée]-?refrain|verse|chorus|bridge|outro)\\s*\\d{0,2}))\\s*$', 'i');
 
 function etiquetaDe(linea) {
   const m = RE_ETIQUETA.exec(linea);
   if (!m) return null;
-  const t = (m[1] || m[2]).trim();
+  const t = (m[1] || m[2] || m[3]).trim();
   if (m[1] && esLineaAcordes(t.replace(/\]\s*\[/g, ' '))) return null; // "[G]" es acorde, no etiqueta
   return t;
 }
@@ -266,6 +280,125 @@ function diapositivas(cancion) {
   return analizarLetra(cancion && cancion.letra)
     .map(s => ({ etiqueta: s.etiqueta, texto: s.lineas.map(l => l.letra.trim()).filter(Boolean) }))
     .filter(d => d.texto.length);
+}
+
+// ---------- Letra y acordes por separado ----------
+// La letra (campo "letra") es la que sale en la pantalla LED: sin acordes.
+// Los acordes de los músicos van aparte (campo "acordes"), con la letra debajo de cada línea de acordes.
+const textoMusicos = c => (c && (c.acordes || c.letra)) || '';
+const soloSignos = t => !/[\p{L}\p{N}]/u.test(t);
+function tieneAcordes(texto) { return analizarLetra(texto).some(s => s.lineas.some(l => l.acordes)); }
+
+// Quita los acordes de un texto y deja solo la letra (con sus partes y líneas en blanco)
+function letraSinAcordes(texto) {
+  const l = [];
+  for (const linea of String(texto || '').replace(/\r\n/g, '\n').split('\n')) {
+    if (!linea.trim()) { l.push(''); continue; }
+    if (etiquetaDe(linea)) { l.push(linea.trim()); continue; }
+    if (esLineaAcordes(linea)) continue;
+    const en = separarEnLinea(linea);
+    const t = (en ? en.letra : linea).replace(/\s+$/, '');
+    // un "?" o "!" suelto (quedó solo por un acorde) se pega a la línea de arriba
+    if (soloSignos(t)) { const k = l.length - 1; if (k >= 0 && l[k] && !etiquetaDe(l[k])) l[k] += ' ' + t.trim(); continue; }
+    l.push(t);
+  }
+  const r = [];
+  l.forEach((t, i) => {
+    if (t && etiquetaDe(t) && (i + 1 >= l.length || !l[i + 1] || etiquetaDe(l[i + 1]))) return; // parte sin letra (ej. "Intro:" solo con acordes)
+    if (!t && (!r.length || !r[r.length - 1])) return;
+    r.push(t);
+  });
+  while (r.length && !r[r.length - 1]) r.pop();
+  return r.join('\n');
+}
+
+// "G     D" → [[0,'G'],[6,'D']]
+function posicionesAcordes(linea) { const r = [], re = /\S+/g; let m; while ((m = re.exec(linea || ''))) r.push([m.index, m[0]]); return r; }
+function lineaDeAcordes(ac) {
+  let s = '';
+  for (const [col, tok] of (ac || []).slice().sort((a, b) => a[0] - b[0])) { const c = s.length && col <= s.length ? s.length + 1 : col; s = s.padEnd(c, ' ') + tok; }
+  return s;
+}
+// Lee un texto con acordes: cada línea de letra con sus acordes (ac) y lo que va antes (intro, líneas de acordes sueltas)
+function leerAcordes(texto) {
+  const items = []; let antes = [], etq = null, sueltas = [], pend = null, conLetra = false, previo = null;
+  const cerrar = () => {
+    if (pend !== null) { sueltas.push(pend); pend = null; }
+    if (sueltas.length) { if (etq && !conLetra) antes.push(etq); antes.push(...sueltas); }
+    sueltas = []; etq = null; conLetra = false; previo = null;
+  };
+  for (const linea of String(texto || '').replace(/\r\n/g, '\n').split('\n')) {
+    if (!linea.trim()) { cerrar(); continue; }
+    if (etiquetaDe(linea)) { cerrar(); etq = linea.trim(); continue; }
+    if (esLineaAcordes(linea)) { if (pend !== null) sueltas.push(pend); pend = linea.replace(/\s+$/, ''); continue; }
+    const en = separarEnLinea(linea);
+    const letra = (en ? en.letra : linea).replace(/\s+$/, '');
+    const ac = posicionesAcordes(en ? en.acordes : pend || ''); pend = null;
+    if (soloSignos(letra) && previo) {
+      const base = previo.letra.length + 1, sangria = letra.length - letra.trimStart().length;
+      previo.ac.push(...ac.map(([c, t]) => [Math.max(base, c - sangria + base), t]));
+      previo.letra += ' ' + letra.trim();
+      continue;
+    }
+    previo = { letra, ac, antes: antes.concat(sueltas) };
+    items.push(previo); antes = []; sueltas = []; conLetra = true;
+  }
+  cerrar();
+  return { items, final: antes };
+}
+// Modelo para el editor de acordes: las líneas de la letra (la de la LED) con los acordes que ya tenían
+function modeloPartitura(letra, acordes) {
+  const fuente = leerAcordes(acordes || '');
+  const clave = s => normalizar(s).replace(/[^\p{L}\p{N}]/gu, '');
+  let cursor = 0;
+  const lineas = letraSinAcordes(letra).split('\n').map(t => {
+    if (!t.trim()) return { tipo: 'blanco' };
+    if (etiquetaDe(t)) return { tipo: 'etq', texto: t };
+    const k = clave(t), l = { tipo: 'letra', texto: t, ac: [], antes: [] };
+    if (k) for (let i = cursor; i < fuente.items.length; i++) if (clave(fuente.items[i].letra) === k) {
+      for (let j = cursor; j <= i; j++) l.antes.push(...fuente.items[j].antes);
+      l.ac = fuente.items[i].ac.map(x => x.slice()); cursor = i + 1; break;
+    }
+    return l;
+  });
+  return { lineas, final: fuente.final.slice() };
+}
+// Del modelo al texto con acordes (el que leen los músicos)
+function textoPartitura(m) {
+  const out = []; let ini = 0, primera = true;
+  for (const l of m.lineas) {
+    if (l.tipo === 'blanco') { out.push(''); ini = out.length; primera = true; continue; }
+    if (l.tipo === 'etq') { out.push(l.texto); continue; }
+    if (l.antes && l.antes.length) { if (primera) out.splice(ini, 0, ...l.antes, ''); else out.push(...l.antes); }
+    primera = false;
+    const la = lineaDeAcordes(l.ac); if (la) out.push(la);
+    out.push(l.texto);
+  }
+  if (m.final && m.final.length) out.push('', ...m.final);
+  const t = out.join('\n').replace(/\n{3,}/g, '\n\n').trim();
+  return tieneAcordes(t) ? t : '';
+}
+// Al guardar una alabanza: si la letra trae acordes, se separan solos (letra limpia para la LED, acordes para los músicos).
+// Si solo cambió la letra, los acordes que ya había se acomodan a la letra nueva.
+function separarLetraYAcordes(letra, acordesAntes) {
+  if (tieneAcordes(letra)) return { letra: letraSinAcordes(letra), acordes: String(letra).replace(/\r\n/g, '\n').trim() };
+  const limpia = letraSinAcordes(letra);
+  return { letra: limpia, acordes: acordesAntes ? textoPartitura(modeloPartitura(limpia, acordesAntes)) : '' };
+}
+// Acordes del tono, para el teclado de acordes: [I ii iii IV V vi V7 bVII] o en menor [i III iv v V VI VII]
+function acordesDelTono(tono) {
+  const m = RE_ACORDE.exec(String(tono || '').trim());
+  if (!m) return [];
+  const latino = /^(Do|Re|Mi|Fa|Sol|La|Si)/.test(m[1]), v = VALOR_NOTA[m[1] + m[2]];
+  if (v === undefined) return [];
+  const menor = /^m(?!aj)|^min/.test(m[3]);
+  const conBemoles = m[2] === 'b' || (menor ? [0, 2, 5, 7].includes(v) : [5].includes(v));
+  const SOST = latino ? ['Do', 'Do#', 'Re', 'Re#', 'Mi', 'Fa', 'Fa#', 'Sol', 'Sol#', 'La', 'La#', 'Si'] : ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
+  const BEM = latino ? ['Do', 'Reb', 'Re', 'Mib', 'Mi', 'Fa', 'Solb', 'Sol', 'Lab', 'La', 'Sib', 'Si'] : ['C', 'Db', 'D', 'Eb', 'E', 'F', 'Gb', 'G', 'Ab', 'A', 'Bb', 'B'];
+  const nota = n => (conBemoles || n === 10 || (menor && [3, 8].includes(n) && v !== 4 && v !== 11 && v !== 6) ? BEM : SOST)[((v + n) % 12 + 12) % 12];
+  const g = menor ? [[0, 'm'], [3, ''], [5, 'm'], [7, 'm'], [7, ''], [8, ''], [10, ''], [7, '7']]
+                  : [[0, ''], [2, 'm'], [4, 'm'], [5, ''], [7, ''], [9, 'm'], [7, '7'], [10, '']];
+  return g.map(([n, q]) => nota(n) + q);
 }
 
 // HTML de una sección con acordes encima (vista de músicos)

@@ -23,6 +23,13 @@
   .siguiente { margin-top: 14px; font-size: 15px; }
   .vacio { text-align: center; color: var(--tenue); padding: 60px 10px; font-size: 18px; }
   select { width: auto; max-width: 55vw; padding: 8px 10px; }
+  .fotos { display: grid; grid-template-columns: repeat(auto-fill, minmax(110px, 1fr)); gap: 8px; margin-bottom: 12px; }
+  .fotos:empty { display: none; }
+  .fotos img { width: 100%; aspect-ratio: 3/4; object-fit: cover; border-radius: 10px; display: block; cursor: zoom-in; background: #fff; }
+  .visor { position: fixed; inset: 0; z-index: 80; background: #000; overflow: auto; }
+  .visor img { width: 100%; display: block; }
+  .visor.zoom img { width: 230%; max-width: none; }
+  .visor button { position: fixed; top: calc(12px + env(safe-area-inset-top)); right: 12px; z-index: 81; border-radius: 99px; padding: 8px 14px; background: rgba(255,255,255,.92); color: #111; }
 </style>
 </head>
 <body>
@@ -46,10 +53,12 @@
     <button class="chico" id="menos">A−</button>
     <button class="chico" id="mas">A+</button>
   </div>
+  <div class="fotos" id="fotos"></div>
   <div class="tarjeta vista-acordes" id="letra"><div class="vacio">Cuando el control ponga una alabanza en la pantalla, aparecerá aquí con sus acordes.</div></div>
   <div class="tenue" id="notas" style="margin-top:10px"></div>
   <div class="tarjeta siguiente" id="siguiente"></div>
 </main>
+<div class="visor oculto" id="visor"><button id="visorCerrar">✖ Cerrar</button><img id="visorImg" alt="Partitura"></div>
 <script src="config.js"></script>
 <script src="comun.js"></script>
 <script type="module">
@@ -89,7 +98,7 @@ function pintar() {
   if (!c) {
     $('titulo').textContent = 'Esperando alabanza…'; $('sub').textContent = ''; $('tono').textContent = '—';
     $('letra').innerHTML = '<div class="vacio">Cuando el control ponga una alabanza en la pantalla, aparecerá aquí con sus acordes.</div>';
-    $('notas').textContent = ''; pintarSiguiente(null); return;
+    $('notas').textContent = ''; $('fotos').innerHTML = ''; fotosDe = null; pintarSiguiente(null); return;
   }
   const cuId0 = cultoActual(c.id);
   const turno0 = (manual && manualTurno && prog.turnos.find(t => t.id === manualTurno)) ||
@@ -107,7 +116,8 @@ function pintar() {
   $('sub').textContent = [quien && '🎤 ' + quien, c.autor, cu && '📅 ' + fechaBonita(cu.fecha, true)].filter(Boolean).join(' · ');
   $('tono').textContent = c.tono ? transponerAcorde(c.tono, p, latino) : (p > 0 ? '+' : '') + p;
   $('tonoOrig').textContent = c.tono && p ? `original ${transponerAcorde(c.tono, 0, latino)}` : '';
-  const secs = analizarLetra(c.letra);
+  const secs = analizarLetra(textoMusicos(c));
+  pintarFotos(c);
   // qué sección corresponde a la pantalla en vivo
   const conLetra = secs.map((s, i) => s.lineas.some(l => l.letra.trim()) ? i : -1).filter(i => i >= 0);
   const enVivo = !manual || manual === estado.cancionId;
@@ -133,6 +143,26 @@ function pintarSiguiente(c) {
   if (sig) $('siguiente').innerHTML = `<span class="tenue">Después:</span> <b>${escaparHTML(sig.titulo)}</b> ${sig.tono ? '· <span style="color:var(--acento)">' + escaparHTML(sig.tono) + '</span>' : ''} ${sig.cantante ? '· 🎤 ' + escaparHTML(sig.cantante) : ''}`;
 }
 let claveActual = '', turnoVisto = null;
+// fotos de la partitura de la alabanza que se ve
+let fotosDe = null, fotosLista = [];
+const cacheFotos = new Map();
+async function pintarFotos(c) {
+  const clave = c.id + '|' + (+c.fotos || 0);
+  if (fotosDe === clave) return;
+  fotosDe = clave; fotosLista = [];
+  $('fotos').innerHTML = '';
+  if (!+c.fotos || !API.fotos) return;
+  try {
+    const l = cacheFotos.get(clave) || await API.fotos(c.id);
+    cacheFotos.set(clave, l);
+    if (fotosDe !== clave) return;
+    fotosLista = l;
+    $('fotos').innerHTML = l.map((f, i) => `<img src="${f.img}" data-i="${i}" alt="Partitura ${i + 1}">`).join('');
+  } catch {}
+}
+$('fotos').onclick = e => { const i = e.target.dataset.i; if (i === undefined) return; $('visorImg').src = fotosLista[+i].img; $('visor').classList.remove('zoom', 'oculto'); };
+$('visorImg').onclick = () => $('visor').classList.toggle('zoom');
+$('visorCerrar').onclick = () => $('visor').classList.add('oculto');
 const pasosActuales = () => { const [id, obj] = claveActual.split('|'); const c = cancionDe(id); return claveActual in pasos ? pasos[claveActual] : (c ? semitonos(c.tono, obj) || 0 : 0); };
 $('subir').onclick = () => { if (claveActual) { pasos[claveActual] = pasosActuales() + 1; pintar(); } };
 $('bajar').onclick = () => { if (claveActual) { pasos[claveActual] = pasosActuales() - 1; pintar(); } };
