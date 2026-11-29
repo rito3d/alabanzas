@@ -12,8 +12,8 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Alabanzas">
-<script src="instalar.js" defer></script>
-<link rel="stylesheet" href="estilo.css">
+<script src="instalar.js?v=8" defer></script>
+<link rel="stylesheet" href="estilo.css?v=8">
 <style>
   /* ======= tema claro (la vista de músicos sigue oscura) ======= */
   :root {
@@ -499,11 +499,11 @@ Santo, santo…"></textarea>
   </div>
 </div>
 
-<script src="config.js"></script>
-<script src="comun.js"></script>
-<script src="biblia.js"></script>
+<script src="config.js?v=8"></script>
+<script src="comun.js?v=8"></script>
+<script src="biblia.js?v=8"></script>
 <script type="module">
-import './nube.js';
+import './nube.js?v=8';
 
 let canciones = [], estado = {}, prog = { cultos: [], turnos: [], participaciones: [], bloques: [], plantillas: [] };
 let tab = 'inicio', equipoModo = 'hermanos', verPasados = false;
@@ -513,7 +513,7 @@ const $ = id => document.getElementById(id);
 function guardarLocal(k, v) { try { localStorage.setItem(k, v); } catch {} }
 function leerLocal(k) { try { return localStorage.getItem(k); } catch { return null; } }
 let miNombre = leerLocal('miNombre') || '';
-let miInst = leerLocal('miInstrumento') || '', instrumentos = INSTRUMENTOS_BASE.slice();
+let miInst = leerLocal('miInstrumento') || '', instrumentos = (typeof INSTRUMENTOS_BASE !== 'undefined' ? INSTRUMENTOS_BASE : ['Piano', 'Guitarra', 'Trompeta']).slice();
 const cargarInstrumentos = async () => { try { if (API.instrumentos) instrumentos = await API.instrumentos(); } catch {} };
 const esMio = nombre => !!miNombre && !!nombre && normalizar(nombre).includes(normalizar(miNombre));
 const inicial = n => escaparHTML(String(n).replace(/^(hn[oa]s?\.?|herman[oa]s?|pastor[a]?)\s+/i, '').charAt(0).toUpperCase() || '?');

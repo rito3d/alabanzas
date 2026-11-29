@@ -6,7 +6,7 @@
 //  IMPORTANTE: cada vez que cambies algún archivo de la app,
 //  sube el número de VERSION para que los teléfonos se actualicen.
 // =============================================================
-const VERSION = 'alabanzas-v7';
+const VERSION = 'alabanzas-v8';
 
 // (los archivos biblia-*.json no van aquí: se guarda sola la primera vez que se abre la Biblia)
 const ARCHIVOS = [
@@ -60,7 +60,8 @@ self.addEventListener('fetch', e => {
     e.respondWith((async () => {
       const c = await caches.open(VERSION);
       try {
-        const r = await fetch(req);
+        // no-cache: siempre pregunta a internet si hay algo nuevo (para no mezclar archivos viejos y nuevos)
+        const r = await fetch(req, { cache: 'no-cache' });
         if (r.ok) c.put(req, r.clone());
         return r;
       } catch {

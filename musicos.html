@@ -12,8 +12,8 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Músicos">
-<script src="instalar.js" defer></script>
-<link rel="stylesheet" href="estilo.css">
+<script src="instalar.js?v=8" defer></script>
+<link rel="stylesheet" href="estilo.css?v=8">
 <style>
   main { max-width: 900px; margin: 0 auto; padding: 12px 14px 80px; }
   .cab h2 { margin: 4px 0 2px; font-size: 24px; }
@@ -64,10 +64,10 @@
   <div class="tarjeta siguiente" id="siguiente"></div>
 </main>
 <div class="visor oculto" id="visor"><button id="visorCerrar">✖ Cerrar</button><img id="visorImg" alt="Partitura"></div>
-<script src="config.js"></script>
-<script src="comun.js"></script>
+<script src="config.js?v=8"></script>
+<script src="comun.js?v=8"></script>
 <script type="module">
-import './nube.js';
+import './nube.js?v=8';
 
 const $ = id => document.getElementById(id);
 let canciones = [], estado = {}, prog = { cultos: [], turnos: [] }, manual = '', manualCulto = '', manualTurno = '', pasos = {}, latino, tam = 18, ultimaSec = -1, ultimaId = null;
@@ -150,7 +150,7 @@ function pintarSiguiente(c) {
 let claveActual = '', turnoVisto = null;
 // mi instrumento: se ven sus acordes y sus fotos (si no tiene, los de General)
 let miInst = ''; try { miInst = localStorage.getItem('miInstrumento') || ''; } catch {}
-let instrumentos = INSTRUMENTOS_BASE.slice();
+let instrumentos = (typeof INSTRUMENTOS_BASE !== 'undefined' ? INSTRUMENTOS_BASE : ['Piano', 'Guitarra', 'Trompeta']).slice();
 const cargarInstrumentos = async () => { try { if (API.instrumentos) instrumentos = await API.instrumentos(); } catch {} pintarInsts(); };
 function pintarInsts() {
   $('insts').innerHTML = [''].concat(instrumentos).map(x => `<button data-inst="${escaparHTML(x)}" class="${x === miInst ? 'sel' : ''}">${iconoInst(x)} ${escaparHTML(nombreInst(x))}</button>`).join('');
