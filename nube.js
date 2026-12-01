@@ -126,7 +126,10 @@ window.addEventListener('offline', () => disparar('conexion', false));
 
 // ---------- misma API que la versión de la PC ----------
 const limpiar = c => ({
-  titulo: String(c.titulo || '').trim().slice(0, 150), cantante: String(c.cantante || '').trim().slice(0, 80),
+  titulo: String(c.titulo || '').trim().slice(0, 150),
+  // parte del culto a la que pertenece la alabanza: 'adoracion' o 'coros' ('' = sin clasificar)
+  tipo: c.tipo === 'adoracion' || c.tipo === 'coros' ? c.tipo : '',
+  cantante: String(c.cantante || '').trim().slice(0, 80),
   tono: String(c.tono || '').trim().slice(0, 12), autor: String(c.autor || '').trim().slice(0, 100),
   letra: String(c.letra || '').replace(/\r\n/g, '\n').slice(0, 30000), notas: String(c.notas || '').trim().slice(0, 500),
   // acordes para los músicos (aparte de la letra de la LED) y cuántas fotos de partitura tiene
