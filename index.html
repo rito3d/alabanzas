@@ -12,8 +12,8 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Alabanzas">
-<script src="instalar.js?v=11" defer></script>
-<link rel="stylesheet" href="estilo.css?v=11">
+<script src="instalar.js?v=12" defer></script>
+<link rel="stylesheet" href="estilo.css?v=12">
 <style>
   /* ======= tema claro (la vista de músicos sigue oscura) ======= */
   :root {
@@ -520,11 +520,11 @@ Santo, santo…"></textarea>
   </div>
 </div>
 
-<script src="config.js?v=11"></script>
-<script src="comun.js?v=11"></script>
-<script src="biblia.js?v=11"></script>
+<script src="config.js?v=12"></script>
+<script src="comun.js?v=12"></script>
+<script src="biblia.js?v=12"></script>
 <script type="module">
-import './nube.js?v=11';
+import './nube.js?v=12';
 
 let canciones = [], estado = {}, prog = { cultos: [], turnos: [], participaciones: [], bloques: [], plantillas: [] };
 let tab = 'inicio', equipoModo = 'hermanos', verPasados = false;
@@ -537,7 +537,7 @@ function leerLocal(k) { try { return localStorage.getItem(k); } catch { return n
 let miNombre = leerLocal('miNombre') || '';
 let miInst = leerLocal('miInstrumento') || '', instrumentos = (typeof INSTRUMENTOS_BASE !== 'undefined' ? INSTRUMENTOS_BASE : ['Piano', 'Guitarra', 'Trompeta']).slice();
 const cargarInstrumentos = async () => { try { if (API.instrumentos) instrumentos = await API.instrumentos(); } catch {} };
-const esMio = nombre => !!miNombre && !!nombre && normalizar(nombre).includes(normalizar(miNombre));
+const esMio = nombre => !!miNombre && !!nombre && (normalizar(nombre).includes(normalizar(miNombre)) || clave(nombre) === clave(miNombre));
 const inicial = n => escaparHTML(String(n).replace(/^(hn[oa]s?\.?|herman[oa]s?|pastor[a]?)\s+/i, '').charAt(0).toUpperCase() || '?');
 // ---------- elegir nombre con un toque (y Hno./Hna. sin escribir) ----------
 const RE_PREF = /^(hn[oa]s?\.?|herman[oa]s?|pastor[a]?|pr\.?)\s*/i;
@@ -551,7 +551,8 @@ const clave = n => { n = String(n || '').trim(); const p = prefijoDe(n); return 
 // «hna judith» → «Hna. Judith»
 function formatearNombre(n) {
   n = String(n || '').replace(/\s+/g, ' ').trim(); if (!n) return '';
-  const pre = prefijoDe(n), resto = n.replace(RE_PREF, '').replace(/(^|\s)(\p{Ll})/gu, (m, e, l) => e + l.toUpperCase());
+  const chicas = ['de', 'del', 'la', 'las', 'los', 'y', 'e'];
+  const pre = prefijoDe(n), resto = n.replace(RE_PREF, '').split(' ').map((w, i) => i && chicas.includes(w.toLowerCase()) ? w.toLowerCase() : w.charAt(0).toUpperCase() + w.slice(1)).join(' ');
   return (pre ? pre + ' ' : '') + resto;
 }
 // los nombres más usados primero, sin repetir
@@ -563,6 +564,55 @@ function nombresFrecuentes() {
   prog.participaciones.forEach(x => add(x.nombre));
   (prog.bloques || []).forEach(b => add(b.responsable));
   return [...m.values()].sort((a, b) => b.n - a.n).map(x => [...x.vars].sort((a, b) => b[1] - a[1])[0][0]);
+}
+// ---------- unificar nombres escritos de varias formas («Hna Rossy» / «Hna. Rossy») ----------
+function porUnificar() {
+  const regs = [];
+  canciones.forEach(c => c.cantante && regs.push({ es: 'c', o: c, v: c.cantante }));
+  prog.turnos.forEach(t => t.cantante && regs.push({ es: 't', o: t, v: t.cantante }));
+  prog.participaciones.forEach(x => x.nombre && regs.push({ es: 'p', o: x, v: x.nombre }));
+  (prog.bloques || []).forEach(b => b.responsable && regs.push({ es: 'b', o: b, v: b.responsable }));
+  (prog.plantillas || []).forEach(pl => (pl.equipo || []).forEach(x => x.nombre && regs.push({ es: 'pl', o: pl, v: x.nombre })));
+  const grupos = new Map();
+  regs.forEach(x => { const k = clave(x.v); grupos.set(k, (grupos.get(k) || []).concat(x)); });
+  const bueno = new Map(), personas = [];
+  for (const [k, g] of grupos) {
+    const cuenta = new Map(); g.forEach(x => cuenta.set(x.v, (cuenta.get(x.v) || 0) + 1));
+    // se queda la forma más usada, bien escrita
+    const b = formatearNombre([...cuenta].sort((a, c) => c[1] - a[1])[0][0]);
+    bueno.set(k, b);
+    const otras = [...cuenta.keys()].filter(v => v !== b);
+    if (otras.length) personas.push({ bueno: b, otras, n: g.filter(x => x.v !== b).length });
+  }
+  return { regs: regs.filter(x => x.v !== bueno.get(clave(x.v))), bueno, personas };
+}
+function avisoUnificar() {
+  const u = porUnificar(); if (!u.personas.length) return '';
+  const ej = u.personas.slice(0, 3).map(p => `«${escaparHTML(p.otras[0])}» → «${escaparHTML(p.bueno)}»`).join('<br>');
+  return `<div class="tarjeta aviso-part">👥 <b>${u.personas.length} hermano${u.personas.length > 1 ? 's están' : ' está'}</b> escrito${u.personas.length > 1 ? 's' : ''} de varias formas y salen como personas distintas:<br><span class="tenue">${ej}${u.personas.length > 3 ? '<br>…' : ''}</span>
+    <button class="prim chico" data-unificar="1">🔗 Unificar nombres</button></div>`;
+}
+async function unificarNombres() {
+  const u = porUnificar(); if (!u.personas.length) return aviso('Todos los nombres ya están unificados ✔');
+  if (!confirm(`Se van a unificar ${u.personas.length} hermano(s):\n\n${u.personas.map(p => '• ' + p.otras.join(', ') + ' → ' + p.bueno).join('\n')}\n\n¿Continuar?`)) return;
+  const B = n => u.bueno.get(clave(n)) || n;
+  aviso('Unificando nombres…');
+  try {
+    const hechas = new Set();
+    for (const x of u.regs) {
+      if (hechas.has(x.o)) continue; hechas.add(x.o);
+      if (x.es === 'c') await API.guardarCancion({ ...x.o, cantante: B(x.o.cantante) });
+      else if (x.es === 't') await API.guardarTurno({ ...x.o, cantante: B(x.o.cantante) });
+      else if (x.es === 'p') await API.guardarParticipacion({ ...x.o, nombre: B(x.o.nombre) });
+      else if (x.es === 'b') await API.guardarBloque({ ...x.o, responsable: B(x.o.responsable) });
+      else if (x.es === 'pl') await API.guardarPlantilla({ ...x.o, equipo: x.o.equipo.map(y => ({ ...y, nombre: B(y.nombre) })) });
+    }
+    if (miNombre && u.bueno.has(clave(miNombre))) { miNombre = u.bueno.get(clave(miNombre)); guardarLocal('miNombre', miNombre); }
+    const ul = leerLocal('ultimoCantante'); if (ul && u.bueno.has(clave(ul))) guardarLocal('ultimoCantante', u.bueno.get(clave(ul)));
+    [canciones, prog] = await Promise.all([API.canciones(), API.programa()]);
+    aviso(`Nombres unificados ✔ (${u.personas.length} hermano${u.personas.length > 1 ? 's' : ''})`);
+    pintarLista();
+  } catch (e) { aviso('No se pudo terminar: ' + e.message, true); }
 }
 function pintarElegirNombre(caja) {
   const inp = $(caja.dataset.para); if (!inp) return;
@@ -849,7 +899,7 @@ function pintarHermanos(cont) {
   }
   const q = normalizar($('buscar').value);
   const l = q ? nombres.filter(n => normalizar(n).includes(q)) : nombres;
-  cont.innerHTML = (l.length ? l.map(n => {
+  cont.innerHTML = (q ? '' : avisoUnificar()) + (l.length ? l.map(n => {
     const d = diasDe(n), prox = d[0];
     const roles = [...new Set(prog.participaciones.filter(x => mismoNombre(x.nombre, n)).map(x => x.rol).filter(Boolean))];
     return `<div class="tarjeta hermano" data-hermano="${escaparHTML(n)}"><div class="avatar">${inicial(n)}</div>
@@ -925,13 +975,14 @@ function pintarLista() {
     </div>`;
   l = l.filter(c => parteDe(c) === tipoLista);
   const ayuda = tipoLista === '' ? '<div class="ayuda" style="margin:0 0 10px">Estas alabanzas todavía no dicen si son de adoración o coros. Toca 🙏 o 🎉 para ponerlas en su pestaña.</div>' : '';
-  cont.innerHTML = seg + ayuda + (l.length ? l.map(c => filaCancion(c, false, tipoLista === '')).join('')
+  cont.innerHTML = seg + avisoUnificar() + ayuda + (l.length ? l.map(c => filaCancion(c, false, tipoLista === '')).join('')
     : `<div class="vacio">No hay ${tipoLista === 'coros' ? 'coros' : 'alabanzas de adoración'}.<br>Toca “＋ Nueva alabanza”.</div>`);
 }
 
 // ---------- clics en la lista ----------
 async function guardarItem(x) { return x.es === 'bloque' ? API.guardarBloque(x) : API.guardarTurno(x); }
 $('lista').onclick = async e => {
+  if (e.target.closest('[data-unificar]')) return unificarNombres();
   const tl = e.target.closest('[data-lista]');
   if (tl) { tipoLista = tl.dataset.lista; guardarLocal('tipoLista', tipoLista); return pintarLista(); }
   const cl = e.target.closest('[data-clasificar]');

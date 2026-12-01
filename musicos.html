@@ -12,8 +12,8 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Músicos">
-<script src="instalar.js?v=11" defer></script>
-<link rel="stylesheet" href="estilo.css?v=11">
+<script src="instalar.js?v=12" defer></script>
+<link rel="stylesheet" href="estilo.css?v=12">
 <style>
   main { max-width: 900px; margin: 0 auto; padding: 12px 14px 80px; }
   .cab h2 { margin: 4px 0 2px; font-size: 24px; }
@@ -64,10 +64,10 @@
   <div class="tarjeta siguiente" id="siguiente"></div>
 </main>
 <div class="visor oculto" id="visor"><button id="visorCerrar">✖ Cerrar</button><img id="visorImg" alt="Partitura"></div>
-<script src="config.js?v=11"></script>
-<script src="comun.js?v=11"></script>
+<script src="config.js?v=12"></script>
+<script src="comun.js?v=12"></script>
 <script type="module">
-import './nube.js?v=11';
+import './nube.js?v=12';
 
 const $ = id => document.getElementById(id);
 let canciones = [], estado = {}, prog = { cultos: [], turnos: [] }, manual = '', manualCulto = '', manualTurno = '', pasos = {}, latino, tam = 18, ultimaSec = -1, ultimaId = null;

@@ -35,13 +35,15 @@ const ROLES = ['Dirige la alabanza', 'Canta', 'Coros', 'Guitarra', 'Guitarra el�
 // todos los nombres que aparecen en la app, sin repetir (sin importar mayúsculas o tildes)
 function nombresHermanos(canciones, prog) {
   const m = new Map();
-  const add = n => { n = String(n || '').trim(); if (n && !m.has(normalizar(n))) m.set(normalizar(n), n); };
+  const k = n => normalizar(n).replace(/[.\s]+/g, ' ').trim();
+  const add = n => { n = String(n || '').trim(); if (n && !m.has(k(n))) m.set(k(n), n); };
   (canciones || []).forEach(c => add(c.cantante));
   ((prog && prog.turnos) || []).forEach(t => add(t.cantante));
   ((prog && prog.participaciones) || []).forEach(x => add(x.nombre));
   return [...m.values()].sort((a, b) => a.localeCompare(b, 'es'));
 }
-const mismoNombre = (a, b) => !!a && !!b && normalizar(a).trim() === normalizar(b).trim();
+// «Hna Rossy» y «Hna. Rossy» son la misma persona
+const mismoNombre = (a, b) => !!a && !!b && normalizar(a).replace(/[.\s]+/g, ' ').trim() === normalizar(b).replace(/[.\s]+/g, ' ').trim();
 function participacionesDe(prog, cultoId) { return ((prog && prog.participaciones) || []).filter(x => x.cultoId === cultoId); }
 
 // ---------- Tonos ----------
