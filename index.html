@@ -12,8 +12,8 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Alabanzas">
-<script src="instalar.js?v=10" defer></script>
-<link rel="stylesheet" href="estilo.css?v=10">
+<script src="instalar.js?v=11" defer></script>
+<link rel="stylesheet" href="estilo.css?v=11">
 <style>
   /* ======= tema claro (la vista de músicos sigue oscura) ======= */
   :root {
@@ -83,6 +83,15 @@
   .etq-tipo { font-size: 12px; font-weight: 700; border-radius: 99px; padding: 1px 8px; margin-left: 4px; background: rgba(47,95,179,.1); color: var(--acento2); white-space: nowrap; }
   .etq-tipo.coros { background: #fdf1e5; color: #b46c00; }
   .clasificar { display: flex; gap: 6px; flex: none; }
+  /* elegir nombre con un toque */
+  .elegir-nombre { margin-top: 8px; }
+  .en-fila { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; padding: 1px 1px 4px; }
+  .en-fila::-webkit-scrollbar { display: none; }
+  .en-fila button { flex: none; border-radius: 99px; padding: 8px 13px; font-size: 15px; white-space: nowrap; }
+  .en-fila button.sel { background: var(--navy); color: #fff; border-color: var(--navy); font-weight: 700; }
+  .en-fila button.pref { font-weight: 700; color: var(--acento2); border-style: dashed; }
+  .en-fila button.pref.sel { color: #fff; border-style: solid; }
+  .en-fila .sep { flex: none; width: 1px; background: var(--borde); margin: 4px 2px; }
   .clasificar button { padding: 7px 10px; font-size: 13px; border-radius: 10px; }
   .flotante { position: fixed; right: 18px; bottom: calc(96px + env(safe-area-inset-bottom)); border-radius: 99px; padding: 14px 20px; box-shadow: 0 8px 24px rgba(20,30,50,.3); font-size: 16px; z-index: 15; }
   .ayuda { font-size: 13px; color: var(--tenue); background: var(--panel); border: 1px dashed var(--borde); border-radius: 12px; padding: 10px 12px; margin-top: 8px; line-height: 1.5; }
@@ -294,6 +303,7 @@
       <div><label>Quién la canta</label><input id="fCantante" placeholder="Hno. / Hna." list="listaCantantes" autocomplete="off"></div>
       <div style="flex:.5"><label>Tono</label><input id="fTono" placeholder="Ej: G o Sol" autocomplete="off"></div>
     </div>
+    <div class="elegir-nombre" data-para="fCantante"></div>
     <datalist id="listaCantantes"></datalist>
     <label>¿Es de adoración o es un coro?</label>
     <div class="tipos" id="fTipoCancion"><button type="button" data-tipo="adoracion">🙏 Adoración</button><button type="button" data-tipo="coros">🎉 Coros</button></div>
@@ -383,6 +393,7 @@ Santo, santo…"></textarea>
       <div><label>¿Quién la canta ese día?</label><input id="mtCantante" list="listaCantantes" placeholder="Hno. / Hna." autocomplete="off"></div>
       <div style="flex:.45"><label>Tono</label><input id="mtTono" placeholder="Ej: G" autocomplete="off"></div>
     </div>
+    <div class="elegir-nombre" data-para="mtCantante"></div>
     <div class="tenue" id="mtTonoAyuda" style="font-size:12px;margin-top:4px"></div>
     <label>¿En qué parte del culto va?</label>
     <div class="tipos" id="mtTipos"><button data-tipo="adoracion">🙏 Adoración</button><button data-tipo="coros">🎉 Coros</button></div>
@@ -400,6 +411,7 @@ Santo, santo…"></textarea>
     <div class="tenue" id="mpSub" style="font-size:14px"></div>
     <label>Nombre del hermano</label>
     <input id="mpNombre" list="listaCantantes" placeholder="Hno. / Hna." autocomplete="off">
+    <div class="elegir-nombre" data-para="mpNombre"></div>
     <label>¿Qué hace ese día?</label>
     <input id="mpRol" list="listaRoles" placeholder="Ej: Guitarra" autocomplete="off">
     <datalist id="listaRoles"></datalist>
@@ -431,6 +443,7 @@ Santo, santo…"></textarea>
     </div>
     <label>¿Quién lo hace? (opcional)</label>
     <input id="mbResp" list="listaCantantes" placeholder="Hno. / Hna. / Pastor" autocomplete="off">
+    <div class="elegir-nombre" data-para="mbResp"></div>
     <label>Nota (opcional)</label>
     <input id="mbNota" placeholder="Ej: 5 minutos, música suave de fondo" autocomplete="off">
     <label>¿En qué parte del culto va?</label>
@@ -495,6 +508,7 @@ Santo, santo…"></textarea>
     <h3>⚙️ Ajustes</h3>
     <label>Mi nombre (como aparece en “Quién la canta”)</label>
     <input id="ajNombre" list="listaCantantes" placeholder="Ej: Hna. Ana" autocomplete="off">
+    <div class="elegir-nombre" data-para="ajNombre"></div>
     <label>Mi instrumento (para ver su partitura)</label>
     <div class="chips" id="ajInst"></div>
     <div class="acciones"><a href="musicos.html" class="boton">🎸 Abrir la vista de músicos</a></div>
@@ -506,11 +520,11 @@ Santo, santo…"></textarea>
   </div>
 </div>
 
-<script src="config.js?v=10"></script>
-<script src="comun.js?v=10"></script>
-<script src="biblia.js?v=10"></script>
+<script src="config.js?v=11"></script>
+<script src="comun.js?v=11"></script>
+<script src="biblia.js?v=11"></script>
 <script type="module">
-import './nube.js?v=10';
+import './nube.js?v=11';
 
 let canciones = [], estado = {}, prog = { cultos: [], turnos: [], participaciones: [], bloques: [], plantillas: [] };
 let tab = 'inicio', equipoModo = 'hermanos', verPasados = false;
@@ -525,6 +539,64 @@ let miInst = leerLocal('miInstrumento') || '', instrumentos = (typeof INSTRUMENT
 const cargarInstrumentos = async () => { try { if (API.instrumentos) instrumentos = await API.instrumentos(); } catch {} };
 const esMio = nombre => !!miNombre && !!nombre && normalizar(nombre).includes(normalizar(miNombre));
 const inicial = n => escaparHTML(String(n).replace(/^(hn[oa]s?\.?|herman[oa]s?|pastor[a]?)\s+/i, '').charAt(0).toUpperCase() || '?');
+// ---------- elegir nombre con un toque (y Hno./Hna. sin escribir) ----------
+const RE_PREF = /^(hn[oa]s?\.?|herman[oa]s?|pastor[a]?|pr\.?)\s*/i;
+function prefijoDe(n) {
+  const m = RE_PREF.exec(String(n || '').trim()); if (!m) return '';
+  const p = normalizar(m[1]).replace(/\./g, '');
+  return p.startsWith('hna') || p.startsWith('hermana') ? 'Hna.' : p.startsWith('hno') || p.startsWith('hermano') ? 'Hno.' : p === 'pastora' ? 'Pastora' : 'Pastor';
+}
+// la misma persona aunque esté escrita «Hna Rossy» o «hna. rossy»
+const clave = n => { n = String(n || '').trim(); const p = prefijoDe(n); return (p + ' ' + normalizar(n.replace(RE_PREF, ''))).replace(/[.\s]+/g, ' ').trim().toLowerCase(); };
+// «hna judith» → «Hna. Judith»
+function formatearNombre(n) {
+  n = String(n || '').replace(/\s+/g, ' ').trim(); if (!n) return '';
+  const pre = prefijoDe(n), resto = n.replace(RE_PREF, '').replace(/(^|\s)(\p{Ll})/gu, (m, e, l) => e + l.toUpperCase());
+  return (pre ? pre + ' ' : '') + resto;
+}
+// los nombres más usados primero, sin repetir
+function nombresFrecuentes() {
+  const m = new Map();
+  const add = n => { n = String(n || '').trim(); if (!n) return; const k = clave(n); const x = m.get(k) || { n: 0, vars: new Map() }; x.n++; x.vars.set(n, (x.vars.get(n) || 0) + 1); m.set(k, x); };
+  canciones.forEach(c => add(c.cantante));
+  prog.turnos.forEach(t => add(t.cantante));
+  prog.participaciones.forEach(x => add(x.nombre));
+  (prog.bloques || []).forEach(b => add(b.responsable));
+  return [...m.values()].sort((a, b) => b.n - a.n).map(x => [...x.vars].sort((a, b) => b[1] - a[1])[0][0]);
+}
+function pintarElegirNombre(caja) {
+  const inp = $(caja.dataset.para); if (!inp) return;
+  const val = inp.value.trim(), pre = prefijoDe(val), resto = normalizar(val.replace(RE_PREF, '')).trim();
+  let l = nombresFrecuentes();
+  // al escribir, solo los que coinciden
+  if (resto && !l.some(n => clave(n) === clave(val))) l = l.filter(n => normalizar(n.replace(RE_PREF, '')).includes(resto));
+  const prefs = caja.dataset.para === 'mbResp' ? ['Hno.', 'Hna.', 'Pastor'] : ['Hno.', 'Hna.'];
+  caja.innerHTML = `<div class="en-fila">${prefs.map(p => `<button type="button" class="pref ${pre === p ? 'sel' : ''}" data-pref="${p}">${p}</button>`).join('')}<span class="sep"></span>`
+    + l.slice(0, 40).map(n => `<button type="button" data-nombre="${escaparHTML(n)}" class="${val && clave(n) === clave(val) ? 'sel' : ''}">${escaparHTML(n)}</button>`).join('')
+    + (l.length ? '' : `<span class="tenue" style="font-size:13px;align-self:center;white-space:nowrap">Nombre nuevo</span>`) + '</div>';
+  // centra el nombre elegido moviendo solo la fila (sin mover la pantalla)
+  const fila = caja.firstElementChild, sel = caja.querySelector('[data-nombre].sel');
+  if (sel) fila.scrollLeft = sel.offsetLeft - fila.offsetLeft - fila.clientWidth / 2 + sel.offsetWidth / 2;
+}
+function pintarElegirNombres() { document.querySelectorAll('.elegir-nombre').forEach(pintarElegirNombre); }
+document.addEventListener('click', e => {
+  const b = e.target.closest('.elegir-nombre button'); if (!b) return;
+  const caja = b.closest('.elegir-nombre'), inp = $(caja.dataset.para);
+  if (b.dataset.nombre) inp.value = b.dataset.nombre;
+  else {
+    const resto = inp.value.trim().replace(RE_PREF, '');
+    inp.value = b.dataset.pref + ' ' + resto;
+    if (!resto) inp.focus();
+  }
+  inp.dispatchEvent(new Event('input', { bubbles: true }));
+});
+document.addEventListener('input', e => { const c = e.target.id && document.querySelector(`.elegir-nombre[data-para="${e.target.id}"]`); if (c) pintarElegirNombre(c); });
+// al salir del campo se arregla la forma; si la persona ya existe, se usa como está en el sistema
+document.addEventListener('change', e => {
+  const c = e.target.id && document.querySelector(`.elegir-nombre[data-para="${e.target.id}"]`); if (!c) return;
+  const f = formatearNombre(e.target.value), ya = nombresFrecuentes().find(n => clave(n) === clave(f));
+  if ((ya || f) !== e.target.value) { e.target.value = ya || f; pintarElegirNombre(c); }
+});
 function actualizarNombres() { $('listaCantantes').innerHTML = nombresHermanos(canciones, prog).map(n => `<option value="${escaparHTML(n)}">`).join(''); }
 const cancionDe = id => canciones.find(c => c.id === id);
 const hay = id => !!cancionDe(id);
@@ -957,12 +1029,13 @@ $('ajInst').onclick = e => { const b = e.target.closest('[data-aj-inst]'); if (!
 function pedirNombre() {
   pintarAjInst();
   $('ajNombre').value = miNombre;
+  pintarElegirNombres();
   $('modalAjustes').classList.remove('oculto');
   setTimeout(() => $('ajNombre').focus(), 50);
 }
 $('buscar').oninput = pintarLista;
 $('btnAjustes').onclick = pedirNombre;
-$('ajGuardar').onclick = () => { miNombre = $('ajNombre').value.trim(); guardarLocal('miNombre', miNombre); $('modalAjustes').classList.add('oculto'); pintarLista(); };
+$('ajGuardar').onclick = () => { miNombre = formatearNombre($('ajNombre').value); guardarLocal('miNombre', miNombre); $('modalAjustes').classList.add('oculto'); pintarLista(); };
 $('modalAjustes').onclick = e => { if (e.target.id === 'modalAjustes') $('modalAjustes').classList.add('oculto'); };
 
 // ---------- PARTITURAS ----------
@@ -1288,6 +1361,7 @@ function abrirModalTurno(o) {
   if (!o.turno) sugerirTono();
   $('mtBuscar').value = '';
   pintarModalTurno();
+  pintarElegirNombres();
   $('modalTurno').classList.remove('oculto');
 }
 // Adoración o Coros: se propone lo que se usó antes con esa alabanza
@@ -1325,7 +1399,7 @@ $('mtGuardar').onclick = async () => {
   if (!mt.cancionId) return aviso('Elige la alabanza', true);
   if (!mt.cultoId) return aviso('Elige el culto', true);
   if (!mt.tipo) return aviso('Elige si va en Adoración o en Coros', true);
-  const cantante = $('mtCantante').value.trim(), tono = $('mtTono').value.trim();
+  const cantante = formatearNombre($('mtCantante').value), tono = $('mtTono').value.trim();
   // la misma alabanza puede ir 2 veces en un culto si la cantan hermanos distintos
   const ya = mt.turno || prog.turnos.find(t => t.cultoId === mt.cultoId && t.cancionId === mt.cancionId && mismoNombre(t.cantante, cantante));
   try {
@@ -1362,6 +1436,7 @@ function abrirModalBloque(o) {
   $('mbBorrar').classList.toggle('oculto', !o.bloque);
   $('mbCajaCulto').classList.toggle('oculto', mb.fijo);
   pintarModalBloque();
+  pintarElegirNombres();
   $('modalBloque').classList.remove('oculto');
 }
 function pintarModalBloque() {
@@ -1405,7 +1480,7 @@ $('mbGuardar').onclick = async () => {
   const esVers = mb.clase === 'versiculo';
   const cambioParte = mb.bloque && (mb.bloque.tipo || '') !== mb.tipo;
   try {
-    await API.guardarBloque({ id: mb.bloque && mb.bloque.id, cultoId: mb.cultoId, clase: mb.clase, titulo, responsable: $('mbResp').value, nota: $('mbNota').value,
+    await API.guardarBloque({ id: mb.bloque && mb.bloque.id, cultoId: mb.cultoId, clase: mb.clase, titulo, responsable: formatearNombre($('mbResp').value), nota: $('mbNota').value,
       ref: esVers ? mb.ref : '', texto: esVers ? mb.texto : '', tipo: mb.tipo, orden: mb.bloque && !cambioParte ? mb.bloque.orden : Date.now() });
     prog = await API.programa();
     $('modalBloque').classList.add('oculto');
@@ -1435,6 +1510,7 @@ function abrirModalPart(o) {
   $('mpSub').textContent = cu ? nombreCulto(cu) : '';
   $('mpTitulo').textContent = o.nombre ? `Poner a ${o.nombre} en un culto` : 'Agregar hermano al culto';
   pintarModalPart();
+  pintarElegirNombres();
   $('modalPart').classList.remove('oculto');
   if (!o.nombre) setTimeout(() => $('mpNombre').focus(), 50);
 }
@@ -1444,7 +1520,7 @@ $('mpCultos').onclick = e => { const o = e.target.closest('[data-cu]'); if (o) {
 $('mpCancelar').onclick = () => $('modalPart').classList.add('oculto');
 $('modalPart').onclick = e => { if (e.target.id === 'modalPart') $('modalPart').classList.add('oculto'); };
 $('mpGuardar').onclick = async () => {
-  const nombre = $('mpNombre').value.trim(), rol = $('mpRol').value.trim();
+  const nombre = formatearNombre($('mpNombre').value), rol = $('mpRol').value.trim();
   if (!nombre) return aviso('Escribe el nombre del hermano', true);
   if (!rol) return aviso('Elige qué hace ese día', true);
   const ya = prog.participaciones.find(x => x.cultoId === mp.cultoId && mismoNombre(x.nombre, nombre) && normalizar(x.rol) === normalizar(rol));
@@ -1579,7 +1655,8 @@ $('mfGuardar').onclick = async () => {
 function editar(c) {
   actual = c || null;
   $('fTitulo').value = c ? c.titulo : '';
-  $('fCantante').value = c ? c.cantante : miNombre;
+  // al poner varias alabanzas seguidas de la misma hermana, su nombre ya viene puesto
+  $('fCantante').value = c ? c.cantante : (leerLocal('ultimoCantante') || miNombre);
   $('fTono').value = c ? c.tono : '';
   $('fAutor').value = c ? c.autor : '';
   $('fNotas').value = c ? c.notas : '';
@@ -1592,6 +1669,7 @@ function editar(c) {
   $('cajaCultoEditor').classList.toggle('oculto', !!c || !prox.length);
   $('fCulto').innerHTML = '<option value="">— Ninguno por ahora —</option>' + prox.map(cu => `<option value="${cu.id}">${escaparHTML(nombreCulto(cu))}</option>`).join('');
   pintarPrevia();
+  pintarElegirNombres();
   mostrar('editor');
 }
 function pintarPrevia() {
@@ -1607,7 +1685,7 @@ $('btnCancelar').onclick = () => actual ? abrir(actual.id) : (mostrar('lista'), 
 $('btnGuardar').onclick = async () => {
   const datos = {
     id: actual && actual.id,
-    titulo: $('fTitulo').value, cantante: $('fCantante').value, tono: $('fTono').value, tipo: fTipo,
+    titulo: $('fTitulo').value, cantante: formatearNombre($('fCantante').value), tono: $('fTono').value, tipo: fTipo,
     autor: $('fAutor').value, notas: $('fNotas').value,
     // si pegaron la letra con acordes, se separan solos: letra limpia para la LED y acordes para los músicos
     ...separarLetraYAcordes($('textoLetra').value, actual ? actual.acordes : '')
@@ -1619,6 +1697,7 @@ $('btnGuardar').onclick = async () => {
   $('btnGuardar').disabled = true;
   try {
     const g = await API.guardarCancion(datos);
+    if (!actual && datos.cantante) guardarLocal('ultimoCantante', datos.cantante);
     if (datos.cantante.trim() && !miNombre) { miNombre = datos.cantante.trim(); guardarLocal('miNombre', miNombre); }
     canciones = await API.canciones();
     if (cultoId) { await API.guardarTurno({ cultoId, cancionId: g.id, cantante: datos.cantante.trim(), tono: datos.tono.trim(), tipo: $('fTipo').value }); prog = await API.programa(); }
