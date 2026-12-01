@@ -12,8 +12,8 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Alabanzas">
-<script src="instalar.js?v=12" defer></script>
-<link rel="stylesheet" href="estilo.css?v=12">
+<script src="instalar.js?v=13" defer></script>
+<link rel="stylesheet" href="estilo.css?v=13">
 <style>
   /* ======= tema claro (la vista de músicos sigue oscura) ======= */
   :root {
@@ -87,7 +87,8 @@
   .elegir-nombre { margin-top: 8px; }
   .en-fila { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; padding: 1px 1px 4px; }
   .en-fila::-webkit-scrollbar { display: none; }
-  .en-fila button { flex: none; border-radius: 99px; padding: 8px 13px; font-size: 15px; white-space: nowrap; }
+  .en-fila button { flex: none; border-radius: 99px; padding: 8px 13px; font-size: 15px; white-space: nowrap; max-width: 210px; overflow: hidden; text-overflow: ellipsis; }
+  .en-fila button.editar { color: var(--tenue); border-style: dashed; }
   .en-fila button.sel { background: var(--navy); color: #fff; border-color: var(--navy); font-weight: 700; }
   .en-fila button.pref { font-weight: 700; color: var(--acento2); border-style: dashed; }
   .en-fila button.pref.sel { color: #fff; border-style: solid; }
@@ -520,11 +521,11 @@ Santo, santo…"></textarea>
   </div>
 </div>
 
-<script src="config.js?v=12"></script>
-<script src="comun.js?v=12"></script>
-<script src="biblia.js?v=12"></script>
+<script src="config.js?v=13"></script>
+<script src="comun.js?v=13"></script>
+<script src="biblia.js?v=13"></script>
 <script type="module">
-import './nube.js?v=12';
+import './nube.js?v=13';
 
 let canciones = [], estado = {}, prog = { cultos: [], turnos: [], participaciones: [], bloques: [], plantillas: [] };
 let tab = 'inicio', equipoModo = 'hermanos', verPasados = false;
@@ -586,6 +587,37 @@ function porUnificar() {
   }
   return { regs: regs.filter(x => x.v !== bueno.get(clave(x.v))), bueno, personas };
 }
+// cambia (o quita) un nombre en todas partes: alabanzas, cultos, equipo, bloques y plantillas
+async function renombrarHermano(viejo, quitar) {
+  const es = n => !!n && (mismoNombre(n, viejo) || clave(n) === clave(viejo));
+  const cs = canciones.filter(c => es(c.cantante)), ts = prog.turnos.filter(t => es(t.cantante));
+  const ps = prog.participaciones.filter(x => es(x.nombre)), bs = (prog.bloques || []).filter(b => es(b.responsable));
+  const pls = (prog.plantillas || []).filter(p => (p.equipo || []).some(x => es(x.nombre)));
+  let nuevo = '';
+  if (quitar) {
+    if (!confirm(`¿Quitar el nombre «${viejo}»?\n\n• ${cs.length} alabanza(s) quedarán sin cantante (no se borran)\n• ${ts.length} vez/veces en cultos quedarán sin cantante\n• sale del equipo de ${ps.length} culto(s)${bs.length ? `\n• ${bs.length} bloque(s) quedarán sin responsable` : ''}${pls.length ? `\n• sale de ${pls.length} plantilla(s)` : ''}`)) return;
+  } else {
+    nuevo = formatearNombre(prompt(`Nuevo nombre para «${viejo}» (se cambia en todas sus alabanzas y cultos):`, viejo) || '');
+    if (!nuevo || nuevo === viejo) return;
+    if (nuevo.length > 60) return aviso('Ese nombre es demasiado largo', true);
+    const ya = nombresFrecuentes().find(x => clave(x) === clave(nuevo) && !es(x));
+    if (ya) nuevo = ya;   // si ya existe ese hermano, se juntan
+  }
+  aviso(quitar ? 'Quitando el nombre…' : 'Cambiando el nombre…');
+  try {
+    for (const c of cs) await API.guardarCancion({ ...c, cantante: nuevo });
+    for (const t of ts) await API.guardarTurno({ ...t, cantante: nuevo });
+    for (const x of ps) quitar ? await API.borrarParticipacion(x.id) : await API.guardarParticipacion({ ...x, nombre: nuevo });
+    for (const b of bs) await API.guardarBloque({ ...b, responsable: nuevo });
+    for (const p of pls) await API.guardarPlantilla({ ...p, equipo: p.equipo.filter(x => !(quitar && es(x.nombre))).map(x => es(x.nombre) ? { ...x, nombre: nuevo } : x) });
+    if (es(leerLocal('ultimoCantante'))) guardarLocal('ultimoCantante', nuevo);
+    if (es(miNombre)) { miNombre = nuevo; guardarLocal('miNombre', miNombre); }
+    [canciones, prog] = await Promise.all([API.canciones(), API.programa()]);
+    hermanoSel = quitar ? null : nuevo;
+    aviso(quitar ? `«${viejo}» quitado ✔` : `Ahora se llama «${nuevo}» ✔`);
+    pintarLista();
+  } catch (e) { aviso('No se pudo terminar: ' + e.message, true); }
+}
 function avisoUnificar() {
   const u = porUnificar(); if (!u.personas.length) return '';
   const ej = u.personas.slice(0, 3).map(p => `«${escaparHTML(p.otras[0])}» → «${escaparHTML(p.bueno)}»`).join('<br>');
@@ -623,7 +655,8 @@ function pintarElegirNombre(caja) {
   const prefs = caja.dataset.para === 'mbResp' ? ['Hno.', 'Hna.', 'Pastor'] : ['Hno.', 'Hna.'];
   caja.innerHTML = `<div class="en-fila">${prefs.map(p => `<button type="button" class="pref ${pre === p ? 'sel' : ''}" data-pref="${p}">${p}</button>`).join('')}<span class="sep"></span>`
     + l.slice(0, 40).map(n => `<button type="button" data-nombre="${escaparHTML(n)}" class="${val && clave(n) === clave(val) ? 'sel' : ''}">${escaparHTML(n)}</button>`).join('')
-    + (l.length ? '' : `<span class="tenue" style="font-size:13px;align-self:center;white-space:nowrap">Nombre nuevo</span>`) + '</div>';
+    + (l.length ? '' : `<span class="tenue" style="font-size:13px;align-self:center;white-space:nowrap">Nombre nuevo</span>`)
+    + (l.length ? '<button type="button" class="editar" data-editar-nombres="1">✏️ Corregir nombres</button>' : '') + '</div>';
   // centra el nombre elegido moviendo solo la fila (sin mover la pantalla)
   const fila = caja.firstElementChild, sel = caja.querySelector('[data-nombre].sel');
   if (sel) fila.scrollLeft = sel.offsetLeft - fila.offsetLeft - fila.clientWidth / 2 + sel.offsetWidth / 2;
@@ -632,6 +665,13 @@ function pintarElegirNombres() { document.querySelectorAll('.elegir-nombre').for
 document.addEventListener('click', e => {
   const b = e.target.closest('.elegir-nombre button'); if (!b) return;
   const caja = b.closest('.elegir-nombre'), inp = $(caja.dataset.para);
+  if (b.dataset.editarNombres) {
+    if (pantalla === 'editor' && ($('fTitulo').value.trim() || $('textoLetra').value.trim()) && !confirm('Se va a cerrar esta alabanza sin guardar. ¿Ir a corregir nombres?')) return;
+    document.querySelectorAll('.modal').forEach(m => m.classList.add('oculto'));
+    actual = null; equipoModo = 'hermanos';
+    irATab('equipo');
+    return aviso('Toca el hermano y luego ✏️ Cambiar nombre o 🗑 Quitar nombre');
+  }
   if (b.dataset.nombre) inp.value = b.dataset.nombre;
   else {
     const resto = inp.value.trim().replace(RE_PREF, '');
@@ -876,6 +916,7 @@ function pintarHermanos(cont) {
       <div class="tarjeta hermano" style="cursor:default"><div class="avatar">${inicial(n)}</div><div class="info"><b style="font-size:18px">${escaparHTML(n)}</b>
         <div class="sub">${dias.length} día(s) próximos · ${suyas.length} alabanza(s)</div></div></div>
       <div class="acciones" style="margin-top:0"><button class="prim" id="ponerEnCulto">📅 Poner en un culto</button></div>
+      <div class="acciones" style="margin-top:8px"><button id="renombrarHermano">✏️ Cambiar nombre</button><button class="peligro" id="quitarHermano">🗑 Quitar nombre</button></div>
       <div class="seccion-t">📅 Próximos días que sirve</div>
       ${dias.map(cu => {
         const roles = participacionesDe(prog, cu.id).filter(x => mismoNombre(x.nombre, n));
@@ -895,6 +936,8 @@ function pintarHermanos(cont) {
       }).join('') || '<div class="tenue">Todavía no tiene alabanzas.</div>'}`;
     $('volverHermanos').onclick = () => { hermanoSel = null; pintarLista(); };
     $('ponerEnCulto').onclick = () => abrirModalPart({ nombre: n });
+    $('renombrarHermano').onclick = () => renombrarHermano(n);
+    $('quitarHermano').onclick = () => renombrarHermano(n, true);
     return;
   }
   const q = normalizar($('buscar').value);
