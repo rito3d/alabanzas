@@ -3,7 +3,51 @@
 //  - Registra el service worker (funciona sin internet).
 //  - Android: muestra un botón "Instalar app".
 //  - iPhone: explica cómo añadirla a la pantalla de inicio.
+//  - Tema (tema.css): oscuro por defecto, con botón ☀️/🌙 arriba; también ?tema=claro / ?tema=oscuro
 // =============================================================
+(function () {
+  const H = document.documentElement;
+  const META = { oscuro: '#12152b', claro: '#eef0fa' };
+  const leer = () => { try { return localStorage.getItem('tema') === 'claro' ? 'claro' : 'oscuro'; } catch { return 'oscuro'; } };
+  try {
+    const q = new URLSearchParams(location.search).get('tema');
+    if (q === 'claro' || q === 'oscuro') localStorage.setItem('tema', q);
+  } catch {}
+
+  H.classList.add('tema');
+  const l = document.createElement('link');
+  l.rel = 'stylesheet'; l.href = 'tema.css?v=14';
+  document.head.appendChild(l);
+
+  function aplicar(m) {
+    H.classList.toggle('claro', m === 'claro');
+    const meta = document.querySelector('meta[name="theme-color"]');
+    if (meta) meta.content = META[m];
+    const b = document.getElementById('btnTema');
+    if (b) {
+      b.textContent = m === 'claro' ? '🌙' : '☀️';
+      b.title = m === 'claro' ? 'Cambiar a oscuro' : 'Cambiar a claro';
+      b.setAttribute('aria-label', b.title);
+    }
+  }
+  aplicar(leer());
+
+  function ponerBoton() {
+    const cab = document.querySelector('header.barra');
+    if (!cab || document.getElementById('btnTema')) return;
+    const b = document.createElement('button');
+    b.id = 'btnTema'; b.type = 'button'; b.className = 'icono-btn';
+    b.onclick = () => {
+      const m = H.classList.contains('claro') ? 'oscuro' : 'claro';
+      try { localStorage.setItem('tema', m); } catch {}
+      aplicar(m);
+    };
+    cab.insertBefore(b, document.getElementById('btnMusicos') || document.getElementById('conexion') || null);
+    aplicar(leer());
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', ponerBoton); else ponerBoton();
+})();
+
 (function () {
   if ('serviceWorker' in navigator) {
     window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));

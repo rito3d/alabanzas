@@ -1,0 +1,139 @@
+@property --a { syntax: '<angle>'; inherits: false; initial-value: 0deg; }
+@keyframes t-giro { to { --a: 360deg; } }
+@keyframes t-desliza { from { background-position: 0 0; } to { background-position: 100% 0; } }
+@keyframes t-pulso { 0% { box-shadow: 0 0 0 0 rgba(62,207,142,.7); } 100% { box-shadow: 0 0 0 9px rgba(62,207,142,0); } }
+@keyframes t-brilloAzul { 50% { box-shadow: 0 0 22px 3px rgba(79,140,255,.55); } }
+@keyframes t-brilloMorado { 50% { box-shadow: 0 0 18px 2px rgba(139,92,246,.8); } }
+@keyframes t-brilloDorado { 50% { box-shadow: 0 0 18px 2px rgba(242,177,52,.4); } }
+@keyframes t-rebote { 0% { opacity: 0; transform: translateY(20px) scale(.96); } 60% { opacity: 1; transform: translateY(-3px) scale(1.01); } 100% { opacity: 1; transform: none; } }
+@keyframes t-barrido { from { transform: translateX(-130%); } to { transform: translateX(130%); } }
+@keyframes t-flota { 0%, 100% { transform: translate(0, 0); } 50% { transform: translate(40px, 50px); } }
+
+html.tema {
+  --fondo: #12152b; --panel: rgba(255,255,255,.06); --panel2: rgba(255,255,255,.09); --borde: rgba(255,255,255,.12);
+  --texto: #eef1fb; --tenue: #9aa4c8; --acento: #f2b134; --acento2: #8aa4ff; --navy: #1a1f45;
+  --peligro: #ff6b6b; --ok: #3ecf8e; --radio: 18px; --v: 4.5s;
+  color-scheme: dark; background: #12152b;
+}
+html.tema.claro {
+  --fondo: #eef0fa; --panel: rgba(255,255,255,.82); --panel2: rgba(40,50,120,.07); --borde: rgba(40,50,120,.14);
+  --texto: #1b2038; --tenue: #5d6488; --acento: #d9791e; --acento2: #4f46e5; --navy: #1e2f4d;
+  --peligro: #d93f3f; --ok: #1f9d63;
+  color-scheme: light; background: #eef0fa;
+}
+html.tema body { background: transparent; color: var(--texto); }
+
+html.tema body::before, html.tema body::after {
+  content: ''; position: fixed; border-radius: 50%; filter: blur(70px); z-index: -1; pointer-events: none; will-change: transform;
+}
+html.tema body::before { width: 340px; height: 340px; background: #3b4fd8; opacity: .45; top: -90px; left: -110px; animation: t-flota calc(var(--v) * 4) ease-in-out infinite; }
+html.tema body::after { width: 300px; height: 300px; background: #8b3fe0; opacity: .32; bottom: 80px; right: -110px; animation: t-flota calc(var(--v) * 3.2) ease-in-out infinite reverse; }
+html.tema.claro body::before { background: #818cf8; opacity: .38; }
+html.tema.claro body::after { background: #f0abfc; opacity: .4; }
+
+html.tema header.barra { background: rgba(18,21,43,.78); color: var(--texto); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); border-bottom: 1px solid var(--borde); border-radius: 0 0 22px 22px; overflow: hidden; }
+html.tema.claro header.barra { background: rgba(238,240,250,.82); }
+html.tema header.barra::after {
+  content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: 2px;
+  background: linear-gradient(90deg, #f0803f, #f2b134, #3ecf8e, #4f8cff, #8b5cf6, #f0803f); background-size: 300% 100%;
+  animation: t-desliza var(--v) linear infinite alternate;
+}
+html.tema .logo {
+  border: 2px solid transparent;
+  background: linear-gradient(var(--fondo), var(--fondo)) padding-box, conic-gradient(from var(--a), #8b5cf6, #4f8cff, #f2b134, #d86bc0, #8b5cf6) border-box;
+  animation: t-giro var(--v) linear infinite;
+}
+html.tema .icono-btn, html.tema .atras { background: var(--panel2); border-color: var(--borde); color: var(--texto); }
+html.tema #btnTema { font-size: 18px; line-height: 1; }
+html.tema .punto.on { animation: t-pulso 2s infinite; }
+html.tema .saludo h2 { background: linear-gradient(90deg, #fff, #c9b8ff); -webkit-background-clip: text; background-clip: text; color: transparent; }
+html.tema.claro .saludo h2 { background: linear-gradient(90deg, #1b2038, #4f46e5); -webkit-background-clip: text; background-clip: text; }
+
+html.tema .tarjeta { background: var(--panel); border-color: var(--borde); box-shadow: none; backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); }
+html.tema.claro .tarjeta { box-shadow: 0 8px 24px rgba(60,70,150,.1); }
+html.tema .modal .hoja { background: #171b38; border: 1px solid var(--borde); }
+html.tema.claro .modal .hoja { background: #fff; }
+html.tema #instalar { background: #191d3a; }
+html.tema.claro #instalar { background: #fff; }
+html.tema select option { background: #171b38; color: #eef1fb; }
+html.tema.claro select option { background: #fff; color: #1b2038; }
+
+html.tema .servicio {
+  position: relative; overflow: hidden; border: 2px solid #4f8cff; color: #fff;
+  background: linear-gradient(160deg, #6d4de0, #4630c0 60%, #7c3aed);
+  animation: t-brilloAzul 2.6s ease-in-out infinite, t-rebote .6s both;
+}
+html.tema .servicio .tenue { color: #d8d0ff; }
+html.tema .servicio .chip { background: rgba(0,0,0,.25); border-color: rgba(255,255,255,.35); color: #fff; }
+html.tema .servicio::after {
+  content: ''; position: absolute; inset: 0; pointer-events: none;
+  background: linear-gradient(105deg, transparent 38%, rgba(255,255,255,.28) 50%, transparent 62%);
+  animation: t-barrido calc(var(--v) * .9) ease-in-out infinite;
+}
+
+html.tema .dia { background: var(--panel); border-color: var(--borde); transition: transform .2s; }
+html.tema .dia:hover { transform: translateY(-3px); }
+html.tema .dia.sel { background: linear-gradient(160deg, #a78bfa, #7c3aed); border-color: #a78bfa; color: #fff; animation: t-brilloMorado 2s ease-in-out infinite; }
+html.tema .dia.sel b { color: #fff; }
+html.tema .dia.sel small { color: #efe9ff; }
+html.tema .dia .pt.si { background: var(--acento); }
+
+html.tema .cancion { transition: transform .2s, box-shadow .2s, border-color .2s; animation: t-rebote .5s both; }
+html.tema .cancion:nth-child(2) { animation-delay: .06s; }
+html.tema .cancion:nth-child(3) { animation-delay: .12s; }
+html.tema .cancion:nth-child(4) { animation-delay: .18s; }
+html.tema .cancion:nth-child(n+5) { animation-delay: .24s; }
+#cajaBuscar:has(#buscar:not(:placeholder-shown)) ~ #lista .cancion { animation: none; }
+html.tema .cancion:hover, html.tema .cancion:active { transform: translateY(-3px); border-color: rgba(167,139,250,.8); box-shadow: 0 8px 20px rgba(124,58,237,.35); }
+html.tema .tono { color: #fff; background: linear-gradient(160deg, #a78bfa, #7c3aed); }
+html.tema .cancion:nth-child(3n+2) .tono { background: linear-gradient(160deg, #e07ac8, #b0359f); }
+html.tema .cancion:nth-child(3n) .tono { background: linear-gradient(160deg, #f0ad5a, #e0803f); }
+
+html.tema .culto.hoy, html.tema .hoy-cab { border-color: #4f8cff; animation: t-brilloAzul 2.6s ease-in-out infinite; }
+html.tema .culto, html.tema .hoy-cancion { animation: t-rebote .5s both; }
+html.tema .culto-cab { background: var(--panel2); }
+html.tema .turno.bloque, html.tema .hoy-bloque .cab { background: rgba(255,255,255,.04); }
+html.tema.claro .turno.bloque, html.tema.claro .hoy-bloque .cab { background: rgba(40,50,120,.04); }
+html.tema .turno.bloque .tit { color: #cfd8ff; }
+html.tema.claro .turno.bloque .tit { color: var(--navy); }
+html.tema .parte.coros, html.tema .hoy-parte.coros { color: #f0ad5a; background: rgba(240,173,90,.1); }
+html.tema.claro .parte.coros, html.tema.claro .hoy-parte.coros { color: #b46c00; background: rgba(224,138,53,.1); }
+html.tema .opcion.sel { background: rgba(139,92,246,.2); border-color: #a78bfa; }
+html.tema.claro .opcion.sel { background: rgba(139,92,246,.1); border-color: #8b5cf6; }
+html.tema .avatar { background: linear-gradient(160deg, #a78bfa, #7c3aed); color: #fff; }
+html.tema .aviso-part { background: rgba(242,177,52,.1); border-color: rgba(242,177,52,.4); }
+html.tema.claro .aviso-part { background: #fffaf3; border-color: #f0c48f; }
+html.tema .insignia.falta { background: rgba(240,173,90,.15); color: #f0ad5a; }
+html.tema.claro .insignia.falta { background: #fdf1e5; color: #b46c00; }
+html.tema .turno.mio .sub b, html.tema .hoy-cancion.mio .sub b { color: var(--ok); }
+
+html.tema button.prim { background: linear-gradient(135deg, #f2b134, #e08a35); color: #1a1f45; border-color: transparent; box-shadow: 0 4px 14px rgba(224,138,53,.35); }
+html.tema button.activo, html.tema .chips button.sel, html.tema .tipos button.sel, html.tema .modo-hoy button.sel,
+html.tema .inst-tabs button.sel, html.tema .segm button.sel {
+  background: linear-gradient(135deg, #8b5cf6, #5b3fd4); border-color: #a78bfa; color: #fff; box-shadow: 0 0 14px rgba(139,92,246,.5);
+}
+html.tema .pa-teclado .chips button.sel { background: linear-gradient(135deg, #f2b134, #e08a35); border-color: transparent; color: #1a1f45; box-shadow: 0 0 14px rgba(242,177,52,.45); }
+html.tema .segm { background: var(--panel2); }
+
+html.tema .nav { background: rgba(255,255,255,.08); border: 1px solid var(--borde); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); }
+html.tema.claro .nav { background: rgba(255,255,255,.82); box-shadow: 0 10px 30px rgba(60,70,150,.22); }
+html.tema .nav button { color: #9aa4c8; }
+html.tema.claro .nav button { color: #5d6488; }
+html.tema .nav button.sel { background: linear-gradient(135deg, #8b5cf6, #5b3fd4); color: #fff; animation: t-brilloMorado 2.4s ease-in-out infinite; }
+
+html.tema .vista-acordes .acordes, html.tema .ayuda code, html.tema .pa-p b, html.tema .pa-antes { color: #f2b134; }
+html.tema.claro .vista-acordes .acordes, html.tema.claro .ayuda code, html.tema.claro .pa-p b, html.tema.claro .pa-antes { color: #b9600f; }
+html.tema .pa-p:active, html.tema .pa-p.toque { background: rgba(242,177,52,.18); }
+html.tema.claro .pa-p:active, html.tema.claro .pa-p.toque { background: #fdf1e5; }
+html.tema .pa-p.fin { color: #5b6490; }
+html.tema.claro .pa-p.fin { color: #c4cad6; }
+html.tema .vista-acordes .sec.actual { border-left-color: var(--acento); background: rgba(242,177,52,.1); animation: t-brilloDorado 2.4s ease-in-out infinite; }
+html.tema.claro .vista-acordes .sec.actual { background: rgba(224,138,53,.1); }
+html.tema .insts button.sel { background: linear-gradient(135deg, #f2b134, #e08a35); color: #1a1f45; border-color: transparent; }
+html.tema .siguiente { border-color: rgba(167,139,250,.5); }
+
+html.tema body, html.tema .tarjeta, html.tema header.barra, html.tema .nav { transition: background-color .3s, color .3s, border-color .3s; }
+
+@media (prefers-reduced-motion: reduce) {
+  html.tema *, html.tema *::before, html.tema *::after { animation: none !important; transition: none !important; }
+}
