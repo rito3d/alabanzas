@@ -20,7 +20,7 @@
   .fila{display:flex;align-items:center;gap:10px;background:#191d39;border:1px solid #363c68;border-radius:14px;padding:10px 12px}
   .fila .datos{flex:1;min-width:0} .fila b{display:block;overflow-wrap:anywhere} .fila span{font-size:12px;color:#aab3d8}
   .fila button{min-height:40px;padding:0 12px;font-size:14px} .fila .rojo{background:#4a2233;border-color:#8a3a55;color:#ffc2c2} .fila .verde{background:#1d4436;border-color:#34785f;color:#bff2d9}
-  .fila.pausa{border-color:#8a3a55}
+  .fila.pausa{border-color:#8a3a55} .fila.espera{border-color:#e9b04f}
   .tiempos{display:grid;grid-template-columns:1fr 1fr;gap:8px} .tiempos .elegido{background:linear-gradient(135deg,#8b7cf6,#5b45d8);border-color:#c4b5fd}
   .fila{flex-wrap:wrap} .fila .acciones{display:flex;gap:8px;width:100%} .fila .acciones>*{flex:1}
   select{min-height:40px;border-radius:14px;border:1px solid #454b78;background:#262b50;color:#fff;font:600 14px system-ui,sans-serif;padding:0 10px}
@@ -156,15 +156,16 @@ function pintarClaves() {
       fila.append(datos, acc); return fila;
     }));
 }
+const quien = h => h.cuenta || h.nombre || 'Sin nombre';
 function pintar() {
-  const q = plano($('buscar').value.trim()), yo = leer('miUid'), n = hermanos.length, p = hermanos.filter(h => h.bloqueado).length;
-  $('resumen').textContent = n ? `${n} ${n === 1 ? 'celular anotado' : 'celulares anotados'} · ${p} en pausa` : 'Todavía no hay nadie anotado.';
-  $('lista').replaceChildren(...hermanos.filter(h => plano(h.nombre || 'sin nombre').includes(q))
-    .sort((a, b) => (b.visto ? b.visto.toMillis() : Infinity) - (a.visto ? a.visto.toMillis() : Infinity))
+  const q = plano($('buscar').value.trim()), yo = leer('miUid'), vivos = hermanos.filter(h => !h.oculto), n = vivos.length, p = vivos.filter(h => h.bloqueado).length, e = vivos.filter(h => h.pendiente && !h.bloqueado).length;
+  $('resumen').textContent = n ? `${e ? `🙋 ${e} esperando permiso · ` : ''}${n} ${n === 1 ? 'anotado' : 'anotados'} · ${p} en pausa` : 'Todavía no hay nadie anotado.';
+  $('lista').replaceChildren(...vivos.filter(h => plano(quien(h)).includes(q))
+    .sort((a, b) => !!b.pendiente - !!a.pendiente || (b.visto ? b.visto.toMillis() : Infinity) - (a.visto ? a.visto.toMillis() : Infinity))
     .map(h => {
       const fila = crear('div', '', 'fila' + (h.bloqueado ? ' pausa' : '')), datos = crear('div', '', 'datos');
-      datos.append(crear('b', h.nombre || 'Sin nombre'), crear('span', `${h.aparato || ''} · ${hace(h.visto)}${h.bloqueado ? ' · en pausa' : ''}`),
-        crear('span', ` · acceso: ${queda(h.hasta)}`));
+      datos.append(crear('b', quien(h)), crear('span', `${h.aparato || ''} · ${hace(h.visto)}${h.bloqueado ? ' · en pausa' : ''}`),
+        crear('span', h.pendiente ? ' · 🙋 espera tu permiso' : ` · acceso: ${queda(h.hasta)}`));
       fila.append(datos);
       if (h.id === yo) fila.append(crear('span', 'Este celular'));
       else {
@@ -179,12 +180,19 @@ function pintar() {
             if (v === null) return;
             if (!/^[1-9]\d{0,2}$/.test(v.trim())) return aviso('Escribe un número de días, de 1 a 999.');
           }
-          if (v !== '') setDoc(ref(), { hasta: hastaDe(+v) }, { merge: true }).catch(noGuardo);
+          if (v !== '') setDoc(ref(), { hasta: hastaDe(+v), pendiente: false }, { merge: true }).catch(noGuardo);
         };
         acc.append(tiempo, boton(h.bloqueado ? 'Reactivar' : 'Bloquear', h.bloqueado ? 'verde' : 'rojo', () => {
-          if (!h.bloqueado && !confirm(`¿Bloquear a ${h.nombre || 'este celular'}?`)) return;
+          if (!h.bloqueado && !confirm(`¿Bloquear a ${quien(h)}?`)) return;
           setDoc(ref(), { bloqueado: !h.bloqueado }, { merge: true }).catch(noGuardo);
         }));
+        if (h.pendiente && !h.bloqueado) {
+          fila.classList.add('espera');
+          tiempo.options[0].text = '✅ Aprobar por…';
+          acc.replaceChildren(tiempo, boton('Rechazar', 'rojo', () => {
+            if (confirm(`¿Rechazar a ${quien(h)}?`)) setDoc(ref(), { bloqueado: true, pendiente: false }, { merge: true }).catch(noGuardo);
+          }));
+        }
         fila.append(acc);
       }
       return fila;

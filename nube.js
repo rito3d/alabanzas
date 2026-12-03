@@ -3,7 +3,7 @@
 //  Reemplaza la API local por Firestore, en tiempo real.
 // =============================================================
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js';
-import { getAuth, signInAnonymously, onAuthStateChanged } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js';
+import { getAuth, signInAnonymously, onAuthStateChanged, signInWithEmailAndPassword, linkWithCredential, EmailAuthProvider, updateProfile, signOut } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js';
 import {
   initializeFirestore, persistentLocalCache, persistentMultipleTabManager,
   collection, doc, onSnapshot, setDoc, getDoc, getDocs, query, where, serverTimestamp
@@ -51,6 +51,77 @@ function obtenerCodigoDeEnlace() {
   return local.leer('codigoGrupo');
 }
 
+// ---------- cuenta de cada hermano: nombre y apellido + contraseña (sin correo) ----------
+// Firebase pide un correo: se arma uno interno con el nombre; nadie recibe nada ahí
+function datosCuenta(texto) {
+  const nombre = String(texto).trim().replace(/^(hn[oa]|herman[oa])s?\b\.?\s*/i, '').replace(/\s+/g, ' ').slice(0, 60);
+  const partes = nombre.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().split(/[^a-z0-9]+/).filter(Boolean);
+  if (partes.length < 2) return null;
+  return { nombre: nombre.replace(/(^|[\s-])(\p{Ll})/gu, (t, a, l) => a + l.toUpperCase()), correo: partes.join('.').slice(0, 60).replace(/\.$/, '') + '@hermanos.antioquia-9b5a7.firebaseapp.com' };
+}
+
+function pedirCuenta(yaEstaba) {
+  return new Promise(ok => {
+    let crear = true;
+    const capa = document.createElement('div');
+    capa.id = 'capaCuenta';
+    capa.style.cssText = 'position:fixed;inset:0;z-index:200;background:var(--fondo);display:flex;overflow:auto;padding:20px';
+    capa.innerHTML = `<form style="width:100%;max-width:380px;margin:auto;text-align:center;display:flex;flex-direction:column;gap:12px" novalidate>
+      <img src="icono.svg" style="width:64px;height:64px;margin:0 auto" alt="">
+      <h1 style="margin:0;font-size:23px" id="ctTitulo"></h1>
+      <p class="tenue" style="margin:0;line-height:1.45" id="ctTexto"></p>
+      <input id="ctNombre" placeholder="Nombre y apellido" aria-label="Nombre y apellido" autocomplete="username" autocapitalize="words">
+      <input id="ctClave" type="password" placeholder="Contraseña (mínimo 6)" aria-label="Contraseña" autocomplete="new-password">
+      <label class="tenue" style="display:flex;gap:8px;justify-content:center;align-items:center"><input id="ctVer" type="checkbox" style="width:auto"> Ver contraseña</label>
+      <button class="prim" id="ctEntrar" style="padding:14px;font-size:17px"></button>
+      <button type="button" id="ctCambiar" style="padding:12px"></button>
+      <button type="button" id="ctLuego" style="padding:12px" hidden>Seguir por ahora sin cuenta</button>
+      <div id="ctAviso" role="status" style="color:var(--peligro);min-height:22px;line-height:1.4"></div>
+      <a href="admin.html" class="tenue" style="font-size:13px">Soy el administrador</a></form>`;
+    document.body.appendChild(capa);
+    const q = id => capa.querySelector('#' + id), avisar = t => q('ctAviso').textContent = t;
+    const pintar = () => {
+      q('ctTitulo').textContent = crear ? 'Crea tu cuenta' : 'Entra con tu cuenta';
+      q('ctTexto').textContent = crear ? 'Escribe tu nombre y apellido y elige una contraseña. Apúntala: la necesitarás en otro celular.' : 'Escribe el mismo nombre y contraseña que creaste.';
+      q('ctEntrar').textContent = crear ? 'Crear mi cuenta' : 'Entrar';
+      q('ctCambiar').textContent = crear ? 'Ya tengo cuenta' : 'Crear una cuenta nueva';
+      q('ctClave').autocomplete = crear ? 'new-password' : 'current-password';
+      avisar('');
+    };
+    pintar();
+    q('ctNombre').value = local.leer('miNombre') || '';
+    q('ctVer').onchange = () => q('ctClave').type = q('ctVer').checked ? 'text' : 'password';
+    q('ctCambiar').onclick = () => { crear = !crear; pintar(); };
+    const salir = () => { capa.remove(); ok(); };
+    q('ctLuego').onclick = salir;
+    capa.querySelector('form').onsubmit = async e => {
+      e.preventDefault();
+      const d = datosCuenta(q('ctNombre').value), clave = q('ctClave').value;
+      if (!d) return avisar('Escribe tu nombre y tu apellido.');
+      if (clave.length < 6) return avisar('La contraseña necesita al menos 6 letras o números.');
+      q('ctEntrar').disabled = true; avisar('');
+      try {
+        if (crear) {
+          const { user } = await linkWithCredential(auth.currentUser, EmailAuthProvider.credential(d.correo, clave));
+          await updateProfile(user, { displayName: d.nombre }).catch(() => {});
+        } else await signInWithEmailAndPassword(auth, d.correo, clave);
+        local.poner('cuenta', (!crear && auth.currentUser.displayName) || d.nombre);
+        if (!local.leer('miNombre')) local.poner('miNombre', local.leer('cuenta'));
+        salir();
+      } catch (x) {
+        q('ctEntrar').disabled = false;
+        const c = x.code || '';
+        if (c === 'auth/network-request-failed') { avisar('Necesitas internet para esto.'); q('ctLuego').hidden = !yaEstaba; }
+        else if (c === 'auth/email-already-in-use' || c === 'auth/credential-already-in-use') avisar('Ese nombre ya tiene cuenta. Toca «Ya tengo cuenta» o añade tu segundo apellido.');
+        else if (c === 'auth/too-many-requests') avisar('Demasiados intentos. Espera unos minutos.');
+        else if (c === 'auth/weak-password') avisar('Esa contraseña es muy débil.');
+        else if (crear) { avisar('No se pudo crear la cuenta (' + (c || 'error') + ').'); q('ctLuego').hidden = !yaEstaba; } // quien ya estaba no se queda fuera
+        else avisar('Nombre o contraseña incorrectos.');
+      }
+    };
+  });
+}
+
 // ---------- arranque ----------
 if (typeof firebaseConfig === 'undefined' || !firebaseConfig.apiKey) {
   document.body.innerHTML = '<div style="padding:30px;text-align:center;font-family:system-ui;color:#eee">Falta configurar <b>config.js</b> con los datos de Firebase (ver LEEME.txt).</div>';
@@ -60,7 +131,9 @@ const app = initializeApp(firebaseConfig);
 const auth = getAuth(app);
 const db = initializeFirestore(app, { localCache: persistentLocalCache({ tabManager: persistentMultipleTabManager() }) });
 
-await new Promise(ok => { const fin = onAuthStateChanged(auth, u => { if (u) { fin(); ok(); } }); signInAnonymously(auth).catch(() => ok()); });
+// primero se recupera la sesión guardada; solo si no hay ninguna se entra como anónimo
+await new Promise(ok => { let fin; fin = onAuthStateChanged(auth, () => { ok(); setTimeout(() => fin()); }); });
+if (!auth.currentUser) await signInAnonymously(auth).catch(e => console.error(e));
 
 const codigoAntes = local.leer('codigoGrupo');
 let codigo = obtenerCodigoDeEnlace(), invitacion = null, motivo = '';
@@ -87,46 +160,74 @@ for (let intento = 0; ; intento++) {
   }
 }
 
+if (!codigoAntes && !invitacion) local.poner('ingresoNuevo', '1');
+if (invitacion) local.poner('invitacion', JSON.stringify(invitacion));
+
+// obligatorio tener cuenta (sin internet, quien ya estaba dentro sigue y se le pide la próxima vez)
+const uidAnonimo = auth.currentUser && auth.currentUser.isAnonymous ? auth.currentUser.uid : null;
+const yaEstaba = !!codigoAntes && !local.leer('ingresoNuevo');
+if (uidAnonimo && !local.leer('esAdmin') && (navigator.onLine || !yaEstaba)) await pedirCuenta(yaEstaba);
+
 // ---------- lista de hermanos: cada celular se anota y el administrador puede pausarlo ----------
 if (auth.currentUser) {
   const uid = auth.currentUser.uid, docYo = doc(db, 'grupos', codigo, 'miembros', uid);
   local.poner('miUid', uid);
-  if (invitacion) {
-    try {
-      const yo = (await getDoc(docYo)).data();
-      // una clave nunca acorta el acceso de quien ya lo tiene para siempre
-      const aplicar = yo && yo.visto ? !!yo.hasta && (!invitacion.hasta || invitacion.hasta > yo.hasta) : codigoAntes !== codigo;
-      if (aplicar) setDoc(docYo, { hasta: invitacion.hasta, invitacion: invitacion.clave }, { merge: true }).catch(e => console.error(e));
-      if (!local.leer('miNombre') && invitacion.nombre) local.poner('miNombre', invitacion.nombre);
-    } catch (e) { console.error(e); }
+  // al cambiar a una cuenta que ya existía, la anotación anónima de este celular sobra
+  if (uidAnonimo && uidAnonimo !== uid) {
+    const viejo = doc(db, 'grupos', codigo, 'miembros', uidAnonimo);
+    getDoc(viejo).then(s => { const d = s.data(); if (d && !d.bloqueado) return setDoc(viejo, { oculto: true }, { merge: true }); }).catch(e => console.error(e));
   }
+  let inscrito = false;
+  async function inscribir() {
+    let inv = null; try { inv = JSON.parse(local.leer('invitacion')); } catch {}
+    const nuevo = !!local.leer('ingresoNuevo');
+    if (inv || nuevo) {
+      try {
+        const m = (await getDoc(docYo)).data(), conocido = !!(m && m.visto), cambios = {};
+        if (inv) {
+          // una clave aprueba a quien espera, y nunca acorta el acceso de quien ya lo tiene
+          const aplicar = conocido ? m.pendiente || (!!m.hasta && (!inv.hasta || inv.hasta > m.hasta)) : nuevo || !codigoAntes;
+          if (aplicar) Object.assign(cambios, { hasta: inv.hasta, invitacion: inv.clave, pendiente: false });
+          if (!local.leer('miNombre') && inv.nombre) local.poner('miNombre', inv.nombre);
+        } else if (!conocido) cambios.pendiente = true; // entró con el enlace general: espera permiso
+        if (Object.keys(cambios).length) setDoc(docYo, { ...cambios, visto: serverTimestamp() }, { merge: true }).catch(e => console.error(e));
+        local.poner('invitacion', null); local.poner('ingresoNuevo', null);
+      } catch (e) { console.error(e); return; } // sin internet: se intenta otra vez
+    }
+    inscrito = true;
+  }
+  await inscribir();
   const ua = navigator.userAgent;
   const aparato = /iPhone/.test(ua) ? 'iPhone' : /iPad/.test(ua) ? 'iPad' : /Android/.test(ua) ? 'Android' : 'Computadora';
   let enviado = null, cuando = 0;
   const anotar = () => {
+    if (!inscrito) return inscribir().then(() => { if (inscrito) anotar(); });
     const nombre = String(local.leer('miNombre') || '').trim().slice(0, 80);
     if (nombre === enviado && Date.now() - cuando < 600000) return;
     enviado = nombre; cuando = Date.now();
-    setDoc(docYo, { nombre, aparato, visto: serverTimestamp() }, { merge: true }).catch(e => console.error(e));
+    const cuenta = (auth.currentUser && auth.currentUser.displayName) || local.leer('cuenta') || '';
+    setDoc(docYo, { nombre, cuenta, aparato, visto: serverTimestamp() }, { merge: true }).catch(e => console.error(e));
   };
   anotar();
   setInterval(() => { if (!document.hidden) anotar(); }, 5000);
-  // estado: '' = con acceso · '1' = en pausa · 'vencido' = se acabó el tiempo
+  // estado: '' = con acceso · '1' = en pausa · 'espera' = falta aprobarlo · 'vencido' = se acabó el tiempo
   const pausar = estadoAcceso => {
     if (local.leer('esAdmin')) estadoAcceso = ''; // el administrador nunca se bloquea a sí mismo
     local.poner('bloqueado', estadoAcceso || null);
     let capa = document.getElementById('capaBloqueo');
     if (capa && capa.dataset.estado !== estadoAcceso) { capa.remove(); capa = null; }
     if (!estadoAcceso || capa) return;
-    const vencido = estadoAcceso === 'vencido';
+    const [icono, titulo, texto, conClave] = estadoAcceso === 'vencido' ? ['⏳', 'Tu acceso terminó', 'Pide más tiempo o una clave nueva al administrador.', 'Tengo una clave nueva']
+      : estadoAcceso === 'espera' ? ['🙋', 'Esperando permiso', 'Avisa al administrador. Cuando te apruebe, esta pantalla se quita sola.', 'Tengo una clave']
+      : ['🔒', 'Tu acceso está en pausa', 'Habla con el administrador del grupo.', ''];
     capa = document.createElement('div'); capa.id = 'capaBloqueo'; capa.dataset.estado = estadoAcceso;
     capa.style.cssText = 'position:fixed;inset:0;z-index:1000;background:#12152b;color:#eef1fb;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:30px;text-align:center;font:16px system-ui,sans-serif';
-    capa.innerHTML = `<div style="font-size:54px">${vencido ? '⏳' : '🔒'}</div><h1 style="margin:0;font-size:22px">${vencido ? 'Tu acceso terminó' : 'Tu acceso está en pausa'}</h1><p style="margin:0;line-height:1.5;color:#aab3d8">${vencido ? 'Pide más tiempo o una clave nueva al administrador.' : 'Habla con el administrador del grupo.'}</p>${vencido ? '<button type="button" class="prim" id="otraClave" style="padding:14px 22px;font-size:16px">Tengo una clave nueva</button>' : ''}<a href="admin.html" style="color:#aab3d8;font-size:13px;margin-top:20px">Soy el administrador</a>`;
+    capa.innerHTML = `<div style="font-size:54px">${icono}</div><h1 style="margin:0;font-size:22px">${titulo}</h1><p style="margin:0;line-height:1.5;color:#aab3d8">${texto}</p>${conClave ? `<button type="button" class="prim" id="otraClave" style="padding:14px 22px;font-size:16px">${conClave}</button>` : ''}<a href="admin.html" style="color:#aab3d8;font-size:13px;margin-top:20px">Soy el administrador</a>`;
     document.body.appendChild(capa);
-    if (vencido) capa.querySelector('#otraClave').onclick = () => { local.poner('codigoGrupo', null); location.reload(); };
+    if (conClave) capa.querySelector('#otraClave').onclick = () => { local.poner('codigoGrupo', null); location.reload(); };
   };
   let yo = null;
-  const revisar = () => { if (yo) pausar(yo.bloqueado ? '1' : yo.hasta && yo.hasta < Date.now() ? 'vencido' : ''); };
+  const revisar = () => { if (yo) pausar(yo.bloqueado ? '1' : yo.pendiente ? 'espera' : yo.hasta && yo.hasta < Date.now() ? 'vencido' : ''); };
   if (local.leer('bloqueado')) pausar(local.leer('bloqueado'));
   onSnapshot(docYo, s => { yo = s.data() || {}; revisar(); }, e => console.error(e));
   setInterval(revisar, 5000); // el tiempo puede acabarse con la app abierta
@@ -330,7 +431,8 @@ document.addEventListener('click', e => {
   const a = e.target.closest('a[href="#salir"]');
   if (!a) return;
   e.preventDefault();
-  if (confirm('¿Salir del grupo en este celular? Tendrás que volver a abrir el enlace del grupo.')) {
-    local.poner('codigoGrupo', null); location.reload();
+  if (confirm('¿Salir del grupo en este celular? Tendrás que volver a abrir el enlace y entrar con tu nombre y contraseña.')) {
+    for (const k of ['codigoGrupo', 'cuenta', 'miNombre', 'bloqueado']) local.poner(k, null);
+    signOut(auth).catch(() => {}).then(() => location.reload());
   }
 });
