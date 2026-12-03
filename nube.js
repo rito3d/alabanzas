@@ -14,6 +14,9 @@ const local = {
   poner(k, v) { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, v); } catch {} }
 };
 
+// claves de invitación: 8 letras y números (sin 0, O, 1, I, L)
+const aClave = t => { const k = String(t).trim().toUpperCase().replace(/^INV-/, '').replace(/[\s-]/g, ''); return /^[A-HJKMNP-Z2-9]{8}$/.test(k) ? 'inv-' + k : null; };
+
 // ---------- pantalla para escribir el código del grupo ----------
 function pedirCodigo(error) {
   return new Promise(ok => {
@@ -22,16 +25,17 @@ function pedirCodigo(error) {
     capa.innerHTML = `<form style="width:100%;max-width:380px;text-align:center">
       <img src="icono.svg" style="width:76px;height:76px;margin-bottom:8px" alt="">
       <h1 style="margin:0 0 6px;font-size:24px">Alabanzas MMM</h1>
-      <p class="tenue" style="margin:0 0 20px;line-height:1.45">Abre el enlace que te mandaron por WhatsApp,<br>o pega aquí el enlace o el código del grupo.</p>
-      <input id="cg" placeholder="Enlace o código" autocomplete="off" style="text-align:center;margin-bottom:12px">
+      <p class="tenue" style="margin:0 0 20px;line-height:1.45">Abre el enlace que te mandaron por WhatsApp,<br>o pega aquí el enlace, el código o tu clave.</p>
+      <input id="cg" placeholder="Enlace, código o clave" autocomplete="off" style="text-align:center;margin-bottom:12px">
       <button class="prim" style="width:100%;padding:14px;font-size:17px">Entrar</button>
       <div style="color:var(--peligro);min-height:22px;margin-top:12px">${error || ''}</div></form>`;
     document.body.appendChild(capa);
     capa.querySelector('form').onsubmit = e => {
       e.preventDefault();
       const v = capa.querySelector('#cg').value.trim();
-      const c = v.includes('#') ? v.split('#').pop() : v;
-      if (c.length < 20) { capa.querySelector('div:last-child').textContent = 'Ese código no es válido'; return; }
+      const t = v.includes('#') ? v.split('#').pop() : v;
+      const c = aClave(t) || t;
+      if (!aClave(t) && c.length < 20) { capa.querySelector('div:last-child').textContent = 'Ese código no es válido'; return; }
       capa.remove(); ok(c.trim());
     };
   });
@@ -39,6 +43,7 @@ function pedirCodigo(error) {
 
 function obtenerCodigoDeEnlace() {
   const h = decodeURIComponent(location.hash.slice(1)).trim();
+  if (/^inv-/i.test(h) && aClave(h)) { history.replaceState(null, '', location.pathname + location.search); return aClave(h); }
   if (h.length >= 20 && h !== 'salir') {
     local.poner('codigoGrupo', h);
     history.replaceState(null, '', location.pathname + location.search);
@@ -57,9 +62,20 @@ const db = initializeFirestore(app, { localCache: persistentLocalCache({ tabMana
 
 await new Promise(ok => { const fin = onAuthStateChanged(auth, u => { if (u) { fin(); ok(); } }); signInAnonymously(auth).catch(() => ok()); });
 
-let codigo = obtenerCodigoDeEnlace();
+const codigoAntes = local.leer('codigoGrupo');
+let codigo = obtenerCodigoDeEnlace(), invitacion = null, motivo = '';
 for (let intento = 0; ; intento++) {
-  if (!codigo) codigo = await pedirCodigo(intento ? 'Código incorrecto. Revisa el enlace del grupo.' : '');
+  if (!codigo) codigo = await pedirCodigo(motivo || (intento ? 'Código incorrecto. Revisa el enlace del grupo.' : ''));
+  motivo = '';
+  if (codigo.startsWith('inv-')) {
+    try {
+      const d = (await getDoc(doc(db, 'grupos', codigo, 'datos', 'invitacion'))).data();
+      if (!d || d.anulada) motivo = 'Esa clave no es válida';
+      else if (d.hasta && d.hasta < Date.now()) motivo = 'Esa clave ya venció';
+      else { invitacion = { clave: codigo.slice(4), hasta: d.hasta || null, nombre: d.nombre || '' }; codigo = d.grupo; }
+    } catch (e) { motivo = 'Necesitas internet para usar una clave'; }
+    if (motivo) { codigo = local.leer('codigoGrupo'); continue; }
+  }
   try {
     const info = await getDoc(doc(db, 'grupos', codigo, 'estado', 'info'));
     if (info.exists()) { local.poner('codigoGrupo', codigo); break; }
@@ -69,6 +85,51 @@ for (let intento = 0; ; intento++) {
     if (local.leer('codigoGrupo') === codigo) break;
     codigo = null;
   }
+}
+
+// ---------- lista de hermanos: cada celular se anota y el administrador puede pausarlo ----------
+if (auth.currentUser) {
+  const uid = auth.currentUser.uid, docYo = doc(db, 'grupos', codigo, 'miembros', uid);
+  local.poner('miUid', uid);
+  if (invitacion) {
+    try {
+      const yo = (await getDoc(docYo)).data();
+      // una clave nunca acorta el acceso de quien ya lo tiene para siempre
+      const aplicar = yo && yo.visto ? !!yo.hasta && (!invitacion.hasta || invitacion.hasta > yo.hasta) : codigoAntes !== codigo;
+      if (aplicar) setDoc(docYo, { hasta: invitacion.hasta, invitacion: invitacion.clave }, { merge: true }).catch(e => console.error(e));
+      if (!local.leer('miNombre') && invitacion.nombre) local.poner('miNombre', invitacion.nombre);
+    } catch (e) { console.error(e); }
+  }
+  const ua = navigator.userAgent;
+  const aparato = /iPhone/.test(ua) ? 'iPhone' : /iPad/.test(ua) ? 'iPad' : /Android/.test(ua) ? 'Android' : 'Computadora';
+  let enviado = null, cuando = 0;
+  const anotar = () => {
+    const nombre = String(local.leer('miNombre') || '').trim().slice(0, 80);
+    if (nombre === enviado && Date.now() - cuando < 600000) return;
+    enviado = nombre; cuando = Date.now();
+    setDoc(docYo, { nombre, aparato, visto: serverTimestamp() }, { merge: true }).catch(e => console.error(e));
+  };
+  anotar();
+  setInterval(() => { if (!document.hidden) anotar(); }, 5000);
+  // estado: '' = con acceso · '1' = en pausa · 'vencido' = se acabó el tiempo
+  const pausar = estadoAcceso => {
+    if (local.leer('esAdmin')) estadoAcceso = ''; // el administrador nunca se bloquea a sí mismo
+    local.poner('bloqueado', estadoAcceso || null);
+    let capa = document.getElementById('capaBloqueo');
+    if (capa && capa.dataset.estado !== estadoAcceso) { capa.remove(); capa = null; }
+    if (!estadoAcceso || capa) return;
+    const vencido = estadoAcceso === 'vencido';
+    capa = document.createElement('div'); capa.id = 'capaBloqueo'; capa.dataset.estado = estadoAcceso;
+    capa.style.cssText = 'position:fixed;inset:0;z-index:1000;background:#12152b;color:#eef1fb;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:30px;text-align:center;font:16px system-ui,sans-serif';
+    capa.innerHTML = `<div style="font-size:54px">${vencido ? '⏳' : '🔒'}</div><h1 style="margin:0;font-size:22px">${vencido ? 'Tu acceso terminó' : 'Tu acceso está en pausa'}</h1><p style="margin:0;line-height:1.5;color:#aab3d8">${vencido ? 'Pide más tiempo o una clave nueva al administrador.' : 'Habla con el administrador del grupo.'}</p>${vencido ? '<button type="button" class="prim" id="otraClave" style="padding:14px 22px;font-size:16px">Tengo una clave nueva</button>' : ''}<a href="admin.html" style="color:#aab3d8;font-size:13px;margin-top:20px">Soy el administrador</a>`;
+    document.body.appendChild(capa);
+    if (vencido) capa.querySelector('#otraClave').onclick = () => { local.poner('codigoGrupo', null); location.reload(); };
+  };
+  let yo = null;
+  const revisar = () => { if (yo) pausar(yo.bloqueado ? '1' : yo.hasta && yo.hasta < Date.now() ? 'vencido' : ''); };
+  if (local.leer('bloqueado')) pausar(local.leer('bloqueado'));
+  onSnapshot(docYo, s => { yo = s.data() || {}; revisar(); }, e => console.error(e));
+  setInterval(revisar, 5000); // el tiempo puede acabarse con la app abierta
 }
 
 const colCanciones = collection(db, 'grupos', codigo, 'canciones');

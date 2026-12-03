@@ -17,6 +17,16 @@
   button,.btn{min-height:50px;border-radius:14px;border:1px solid #454b78;background:#262b50;color:#fff;font:600 16px system-ui,sans-serif;display:flex;align-items:center;justify-content:center;text-decoration:none}
   .prim{background:#e9b04f;border:0;color:#1a1f45} .vio{background:linear-gradient(135deg,#8b7cf6,#5b45d8);border-color:#c4b5fd}
   button:disabled{opacity:.6} .nota{font-size:13px;color:#aab3d8;line-height:1.5} #aviso{min-height:20px;color:#ffb4b4;font-size:14px}
+  .fila{display:flex;align-items:center;gap:10px;background:#191d39;border:1px solid #363c68;border-radius:14px;padding:10px 12px}
+  .fila .datos{flex:1;min-width:0} .fila b{display:block;overflow-wrap:anywhere} .fila span{font-size:12px;color:#aab3d8}
+  .fila button{min-height:40px;padding:0 12px;font-size:14px} .fila .rojo{background:#4a2233;border-color:#8a3a55;color:#ffc2c2} .fila .verde{background:#1d4436;border-color:#34785f;color:#bff2d9}
+  .fila.pausa{border-color:#8a3a55}
+  .tiempos{display:grid;grid-template-columns:1fr 1fr;gap:8px} .tiempos .elegido{background:linear-gradient(135deg,#8b7cf6,#5b45d8);border-color:#c4b5fd}
+  .fila{flex-wrap:wrap} .fila .acciones{display:flex;gap:8px;width:100%} .fila .acciones>*{flex:1}
+  select{min-height:40px;border-radius:14px;border:1px solid #454b78;background:#262b50;color:#fff;font:600 14px system-ui,sans-serif;padding:0 10px}
+  .fila .codigo{font:700 22px ui-monospace,Menlo,monospace;letter-spacing:2px;display:block;color:#fff}
+  .tiempos .ancho{grid-column:1/-1}
+  #propio{display:flex;gap:8px} #propio input{flex:1;min-width:0} #propio select{height:50px;flex:1}
   [hidden]{display:none!important}
 </style>
 </head>
@@ -32,7 +42,22 @@
   <div id="panel" hidden style="display:flex;flex-direction:column;gap:14px">
     <section><h2>Bienvenido</h2><div class="nota" id="quien"></div></section>
     <a class="btn vio" href="conectar.html">📺 Control de la pantalla LED</a>
-    <section><h2>👥 Hermanos</h2><div class="nota">Invitar, dar claves temporales y bloquear: es el próximo paso.</div></section>
+    <section>
+      <h2>🔑 Invitar</h2>
+      <input id="para" placeholder="¿Para quién? (nombre)" aria-label="Nombre del invitado" maxlength="80">
+      <div class="nota">¿Por cuánto tiempo?</div>
+      <div id="tiempos" class="tiempos"><button type="button" data-dias="1">1 día</button><button type="button" data-dias="3">3 días</button><button type="button" data-dias="7">1 semana</button><button type="button" data-dias="14">2 semanas</button><button type="button" data-dias="30">1 mes</button><button type="button" data-dias="0">Siempre</button><button type="button" data-dias="-1" class="ancho">✏️ Yo elijo</button></div>
+      <div id="propio" hidden><input id="cuanto" type="number" min="1" max="999" inputmode="numeric" value="2" aria-label="Cantidad"><input id="fecha" type="date" aria-label="Fecha de caducidad" hidden><select id="unidad" aria-label="Unidad"><option value="1">días</option><option value="7">semanas</option><option value="30" selected>meses</option><option value="fecha">hasta una fecha</option></select></div>
+      <div class="nota" id="vence"></div>
+      <button type="button" class="prim" id="crearClave">Crear clave</button>
+      <div id="claves" style="display:flex;flex-direction:column;gap:10px"></div>
+    </section>
+    <section>
+      <h2>👥 Hermanos</h2><div class="nota" id="resumen">Cargando…</div>
+      <input id="buscar" type="search" placeholder="Buscar por nombre" aria-label="Buscar por nombre">
+      <div id="lista" style="display:flex;flex-direction:column;gap:10px"></div>
+      <div class="nota">Cada hermano aparece aquí cuando abre la app.</div>
+    </section>
     <button type="button" id="salir">Cerrar sesión de administrador</button>
   </div>
   <div id="aviso" role="status"></div>
@@ -41,18 +66,147 @@
 <script type="module">
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js';
 import { getAuth, signInWithEmailAndPassword, sendPasswordResetEmail, signOut, onAuthStateChanged } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js';
+import { getFirestore, collection, doc, onSnapshot, setDoc } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
 
 // El UID no es secreto: solo dice qué cuenta es la del administrador
 const ADMIN = 'BXPkLA7He1QBCIZkj3YN9nihlX73';
 const $ = id => document.getElementById(id);
 // aplicación aparte: no cambia la entrada normal (anónima) del grupo en este celular
-const auth = getAuth(initializeApp(firebaseConfig, 'admin'));
+const app = initializeApp(firebaseConfig, 'admin');
+const auth = getAuth(app), db = getFirestore(app);
 const marcar = si => { try { si ? localStorage.setItem('esAdmin', '1') : localStorage.removeItem('esAdmin'); } catch {} };
 const aviso = t => $('aviso').textContent = t;
 
+const leer = k => { try { return localStorage.getItem(k); } catch { return null; } };
+let hermanos = [], dejar = null;
+const hace = f => {
+  if (!f) return 'ahora';
+  const min = Math.floor((Date.now() - f.toMillis()) / 60000);
+  if (min < 15) return 'ahora';
+  if (min < 60) return `hace ${min} min`;
+  if (min < 1440) return `hace ${Math.floor(min / 60)} h`;
+  const d = Math.floor(min / 1440); return d === 1 ? 'ayer' : `hace ${d} días`;
+};
+const plano = t => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+const crear = (tipo, texto, clase) => { const e = document.createElement(tipo); e.textContent = texto; if (clase) e.className = clase; return e; };
+const hastaDe = dias => dias ? Date.now() + dias * 86400000 : null;
+const queda = h => {
+  if (!h) return 'para siempre';
+  const ms = h - Date.now(); if (ms <= 0) return 'venció';
+  if (ms < 3600000) return `quedan ${Math.ceil(ms / 60000)} min`;
+  if (ms <= 86400000) return `quedan ${Math.ceil(ms / 3600000)} h`;
+  return `quedan ${Math.ceil(ms / 86400000)} días`;
+};
+const boton = (texto, clase, alTocar) => { const b = crear('button', texto, clase); b.type = 'button'; b.onclick = alTocar; return b; };
+const noGuardo = () => aviso('No se pudo guardar.');
+let claves = [], dejarClaves = null, dias = 1;
+const dia = t => new Date(t).toLocaleDateString('es', { day: 'numeric', month: 'long', year: 'numeric' });
+// caducidad elegida: null = siempre · undefined = falta completar
+function caducidad() {
+  if (dias >= 0) return hastaDe(dias);
+  if ($('unidad').value === 'fecha') {
+    const t = new Date($('fecha').value + 'T23:59:00').getTime(); // vale hasta el final de ese día
+    return t > Date.now() ? t : undefined;
+  }
+  const n = +$('cuanto').value;
+  return Number.isInteger(n) && n >= 1 && n <= 999 ? hastaDe(n * +$('unidad').value) : undefined;
+}
+function mostrarCaducidad() {
+  $('propio').hidden = dias >= 0;
+  const porFecha = $('unidad').value === 'fecha';
+  $('cuanto').hidden = porFecha; $('fecha').hidden = !porFecha;
+  const h = caducidad();
+  $('vence').textContent = h === undefined ? 'Completa el tiempo o elige una fecha futura.' : h ? `Vence el ${dia(h)}` : 'No vence nunca.';
+}
+const elegir = n => { dias = n; for (const b of $('tiempos').children) b.classList.toggle('elegido', +b.dataset.dias === n); mostrarCaducidad(); };
+$('cuanto').oninput = $('fecha').oninput = $('unidad').onchange = mostrarCaducidad;
+$('tiempos').onclick = e => { if (e.target.dataset.dias !== undefined) elegir(+e.target.dataset.dias); };
+elegir(1);
+const guardarClave = (k, datos) => {
+  const g = leer('codigoGrupo');
+  setDoc(doc(db, 'grupos', 'inv-' + k, 'datos', 'invitacion'), { ...datos, grupo: g }, { merge: true }).catch(noGuardo);
+  setDoc(doc(db, 'grupos', g, 'invitaciones', k), datos, { merge: true }).catch(noGuardo);
+};
+$('crearClave').onclick = () => {
+  const hasta = caducidad();
+  if (hasta === undefined) return aviso('Elige por cuánto tiempo.');
+  if (!leer('codigoGrupo')) return aviso('Primero abre la app y entra al grupo en este celular.');
+  const letras = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+  let k = ''; // sin sesgo: se descartan los números que sobran
+  while (k.length < 8) { const [n] = crypto.getRandomValues(new Uint8Array(1)); if (n < 248) k += letras[n % 31]; }
+  guardarClave(k, { nombre: $('para').value.trim(), hasta, creada: Date.now(), anulada: false });
+  $('para').value = ''; aviso('');
+};
+const bonita = k => k.slice(0, 4) + '-' + k.slice(4);
+async function compartir(c, soloCopiar) {
+  const enlace = new URL('index.html#inv-' + c.id, location.href).href;
+  const texto = `Tu clave para Alabanzas MMM: ${bonita(c.id)} (${c.hasta ? 'válida hasta el ' + new Date(c.hasta).toLocaleString('es', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' }) : 'sin vencimiento'}). Abre: ${enlace}`;
+  try {
+    if (!soloCopiar && navigator.share) await navigator.share({ text: texto });
+    else { await navigator.clipboard.writeText(texto); aviso('Copiado. Pégalo en WhatsApp.'); }
+  } catch (x) { if (x.name !== 'AbortError') aviso('No se pudo compartir.'); }
+}
+function pintarClaves() {
+  $('claves').replaceChildren(...claves.filter(c => !c.anulada && (!c.hasta || c.hasta > Date.now()))
+    .sort((a, b) => b.creada - a.creada).map(c => {
+      const fila = crear('div', '', 'fila'), datos = crear('div', '', 'datos'), acc = crear('div', '', 'acciones');
+      datos.append(crear('span', bonita(c.id), 'codigo'), crear('span', `${c.nombre || 'Sin nombre'} · ${queda(c.hasta)}${c.hasta ? ' · hasta el ' + dia(c.hasta) : ''}`));
+      acc.append(boton('Enviar', 'verde', () => compartir(c)), boton('Copiar', '', () => compartir(c, true)),
+        boton('Anular', 'rojo', () => { if (confirm(`¿Anular la clave ${bonita(c.id)}? Nadie más podrá usarla.`)) guardarClave(c.id, { anulada: true }); }));
+      fila.append(datos, acc); return fila;
+    }));
+}
+function pintar() {
+  const q = plano($('buscar').value.trim()), yo = leer('miUid'), n = hermanos.length, p = hermanos.filter(h => h.bloqueado).length;
+  $('resumen').textContent = n ? `${n} ${n === 1 ? 'celular anotado' : 'celulares anotados'} · ${p} en pausa` : 'Todavía no hay nadie anotado.';
+  $('lista').replaceChildren(...hermanos.filter(h => plano(h.nombre || 'sin nombre').includes(q))
+    .sort((a, b) => (b.visto ? b.visto.toMillis() : Infinity) - (a.visto ? a.visto.toMillis() : Infinity))
+    .map(h => {
+      const fila = crear('div', '', 'fila' + (h.bloqueado ? ' pausa' : '')), datos = crear('div', '', 'datos');
+      datos.append(crear('b', h.nombre || 'Sin nombre'), crear('span', `${h.aparato || ''} · ${hace(h.visto)}${h.bloqueado ? ' · en pausa' : ''}`),
+        crear('span', ` · acceso: ${queda(h.hasta)}`));
+      fila.append(datos);
+      if (h.id === yo) fila.append(crear('span', 'Este celular'));
+      else {
+        const acc = crear('div', '', 'acciones'), tiempo = document.createElement('select');
+        tiempo.setAttribute('aria-label', 'Cambiar tiempo de acceso');
+        for (const [v, t] of [['', '⏱ Cambiar tiempo'], ['1', '1 día'], ['3', '3 días'], ['7', '1 semana'], ['14', '2 semanas'], ['30', '1 mes'], ['0', 'Siempre'], ['otro', 'Otro: cuántos días…']]) tiempo.add(new Option(t, v));
+        const ref = () => doc(db, 'grupos', leer('codigoGrupo'), 'miembros', h.id);
+        tiempo.onchange = () => {
+          let v = tiempo.value; tiempo.value = '';
+          if (v === 'otro') {
+            v = prompt('¿Cuántos días de acceso desde hoy?');
+            if (v === null) return;
+            if (!/^[1-9]\d{0,2}$/.test(v.trim())) return aviso('Escribe un número de días, de 1 a 999.');
+          }
+          if (v !== '') setDoc(ref(), { hasta: hastaDe(+v) }, { merge: true }).catch(noGuardo);
+        };
+        acc.append(tiempo, boton(h.bloqueado ? 'Reactivar' : 'Bloquear', h.bloqueado ? 'verde' : 'rojo', () => {
+          if (!h.bloqueado && !confirm(`¿Bloquear a ${h.nombre || 'este celular'}?`)) return;
+          setDoc(ref(), { bloqueado: !h.bloqueado }, { merge: true }).catch(noGuardo);
+        }));
+        fila.append(acc);
+      }
+      return fila;
+    }));
+}
+function escuchar(si) {
+  if (dejar) { dejar(); dejar = null; }
+  if (dejarClaves) { dejarClaves(); dejarClaves = null; }
+  hermanos = []; claves = []; pintarClaves();
+  if (!si) return;
+  const codigo = leer('codigoGrupo');
+  if (!codigo) { $('resumen').textContent = 'Primero abre la app y entra al grupo en este celular.'; return; }
+  dejarClaves = onSnapshot(collection(db, 'grupos', codigo, 'invitaciones'), s => { claves = s.docs.map(d => ({ id: d.id, ...d.data() })); pintarClaves(); },
+    () => aviso('No se pudieron cargar las claves.'));
+  dejar = onSnapshot(collection(db, 'grupos', codigo, 'miembros'), s => { hermanos = s.docs.map(d => ({ id: d.id, ...d.data() })); pintar(); },
+    () => $('resumen').textContent = 'No se pudo cargar la lista.');
+}
+$('buscar').oninput = pintar;
+
 onAuthStateChanged(auth, u => {
   if (u && u.uid !== ADMIN) { aviso('Esta cuenta no es la del administrador.'); signOut(auth); return; }
-  marcar(!!u);
+  marcar(!!u); escuchar(!!u);
   $('entrar').hidden = !!u; $('panel').hidden = !u;
   if (u) { aviso(''); $('quien').textContent = u.email; $('pass').value = ''; }
 });
