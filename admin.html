@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#12152b">
+<title>Administrador</title>
+<link rel="manifest" href="manifest.json">
+<style>
+  body{margin:0;background:radial-gradient(700px 400px at 20% -5%,rgba(99,86,240,.35),transparent 65%),#12152b;color:#eef1fb;font:16px system-ui,-apple-system,sans-serif;min-height:100vh}
+  main{max-width:460px;margin:0 auto;padding:calc(16px + env(safe-area-inset-top)) 16px 30px;display:flex;flex-direction:column;gap:14px}
+  header{display:flex;align-items:center;gap:12px} h1{font-size:21px;margin:0} h2{font-size:18px;margin:0}
+  a.volver{display:flex;align-items:center;justify-content:center;width:44px;height:44px;border-radius:14px;background:#262b50;color:#fff;text-decoration:none;font-size:24px}
+  form,section{background:#1f2342;border:1px solid #363c68;border-radius:20px;padding:16px;display:flex;flex-direction:column;gap:12px}
+  label{display:flex;flex-direction:column;gap:6px;font-size:13px;color:#aab3d8}
+  input{height:50px;box-sizing:border-box;border-radius:14px;border:1px solid #454b78;background:#191d39;color:#fff;padding:0 14px;font-size:16px}
+  button,.btn{min-height:50px;border-radius:14px;border:1px solid #454b78;background:#262b50;color:#fff;font:600 16px system-ui,sans-serif;display:flex;align-items:center;justify-content:center;text-decoration:none}
+  .prim{background:#e9b04f;border:0;color:#1a1f45} .vio{background:linear-gradient(135deg,#8b7cf6,#5b45d8);border-color:#c4b5fd}
+  button:disabled{opacity:.6} .nota{font-size:13px;color:#aab3d8;line-height:1.5} #aviso{min-height:20px;color:#ffb4b4;font-size:14px}
+  [hidden]{display:none!important}
+</style>
+</head>
+<body>
+<main>
+  <header><a class="volver" href="index.html" aria-label="Volver">‹</a><h1>Administrador</h1></header>
+  <form id="entrar">
+    <label>Correo<input id="correo" type="email" autocomplete="username" required></label>
+    <label>Contraseña<input id="pass" type="password" autocomplete="current-password" required></label>
+    <button class="prim" id="boton">Entrar</button>
+    <button type="button" id="olvide">Olvidé mi contraseña</button>
+  </form>
+  <div id="panel" hidden style="display:flex;flex-direction:column;gap:14px">
+    <section><h2>Bienvenido</h2><div class="nota" id="quien"></div></section>
+    <a class="btn vio" href="conectar.html">📺 Control de la pantalla LED</a>
+    <section><h2>👥 Hermanos</h2><div class="nota">Invitar, dar claves temporales y bloquear: es el próximo paso.</div></section>
+    <button type="button" id="salir">Cerrar sesión de administrador</button>
+  </div>
+  <div id="aviso" role="status"></div>
+</main>
+<script src="config.js"></script>
+<script type="module">
+import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js';
+import { getAuth, signInWithEmailAndPassword, sendPasswordResetEmail, signOut, onAuthStateChanged } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js';
+
+// El UID no es secreto: solo dice qué cuenta es la del administrador
+const ADMIN = 'BXPkLA7He1QBCIZkj3YN9nihlX73';
+const $ = id => document.getElementById(id);
+// aplicación aparte: no cambia la entrada normal (anónima) del grupo en este celular
+const auth = getAuth(initializeApp(firebaseConfig, 'admin'));
+const marcar = si => { try { si ? localStorage.setItem('esAdmin', '1') : localStorage.removeItem('esAdmin'); } catch {} };
+const aviso = t => $('aviso').textContent = t;
+
+onAuthStateChanged(auth, u => {
+  if (u && u.uid !== ADMIN) { aviso('Esta cuenta no es la del administrador.'); signOut(auth); return; }
+  marcar(!!u);
+  $('entrar').hidden = !!u; $('panel').hidden = !u;
+  if (u) { aviso(''); $('quien').textContent = u.email; $('pass').value = ''; }
+});
+$('entrar').onsubmit = async e => {
+  e.preventDefault(); aviso(''); $('boton').disabled = true;
+  try { await signInWithEmailAndPassword(auth, $('correo').value.trim(), $('pass').value); }
+  catch (x) { aviso(x.code === 'auth/network-request-failed' ? 'Sin internet.' : x.code === 'auth/too-many-requests' ? 'Demasiados intentos. Espera unos minutos.' : 'Correo o contraseña incorrectos.'); }
+  $('boton').disabled = false;
+};
+$('olvide').onclick = async () => {
+  const c = $('correo').value.trim();
+  if (!c) return aviso('Escribe primero tu correo.');
+  try { await sendPasswordResetEmail(auth, c); aviso('Si el correo es correcto, te llegará un mensaje para cambiarla.'); }
+  catch { aviso('No se pudo enviar. Revisa el correo e internet.'); }
+};
+$('salir').onclick = () => signOut(auth);
+</script>
+</body>
+</html>
