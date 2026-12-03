@@ -239,6 +239,7 @@ const docCulto = doc(db, 'grupos', codigo, 'estado', 'culto');
 // fotos de partituras: cada foto es un documento aparte (para no hacer pesada la lista de alabanzas)
 const colFotos = collection(db, 'grupos', codigo, 'partituras');
 
+let porSubir = new Set(); // alabanzas guardadas en este celular que la nube todavía no confirmó
 let canciones = [], todas = new Map(), estado = { listaCulto: [], cancionId: null, seccion: 0, cantante: '' };
 let instrumentos = null; // lista del grupo (estado/instrumentos); null = la de siempre
 let progDocs = new Map();
@@ -252,6 +253,7 @@ const primeraCarga = new Promise(ok => listoCanciones = ok);
 onSnapshot(colCanciones, { includeMetadataChanges: true }, snap => {
   todas = new Map(snap.docs.map(d => [d.id, { id: d.id, ...d.data() }]));
   canciones = [...todas.values()].filter(c => !c.borrada).map(({ sello, borrada, ...c }) => c);
+  porSubir = new Set(snap.docs.filter(d => d.metadata && d.metadata.hasPendingWrites).map(d => d.id));
   listoCanciones();
   disparar('canciones', {});
   disparar('conexion', !snap.metadata.fromCache);
@@ -358,6 +360,7 @@ window.API = {
   },
   async borrarPlantilla(id) { const d = progDocs.get(id); if (d) guardarProg(id, { ...d, borrada: true }); return { ok: true }; },
   async canciones() { await primeraCarga; return canciones.slice(); },
+  porSubir() { return [...porSubir]; },
   async estado() { return { ...estado }; },
   async cambiarEstado(c) {
     if (!('listaCulto' in c)) throw new Error('Solo se puede cambiar desde la PC de la iglesia');

@@ -256,6 +256,11 @@
   .visor.zoom img { width: 230%; max-width: none; }
   .visor button { position: fixed; top: calc(12px + env(safe-area-inset-top)); right: 12px; z-index: 81; border-radius: 99px; padding: 8px 14px; background: rgba(255,255,255,.92); }
   .visor .pie { position: fixed; bottom: calc(12px + env(safe-area-inset-bottom)); left: 0; right: 0; text-align: center; color: #fff; font-size: 13px; opacity: .8; pointer-events: none; }
+  .franja-nube { display: flex; align-items: center; gap: 10px; margin: 10px 12px 0; padding: 11px 14px; border-radius: 14px; background: #fdecec; border: 1px solid #e5484d; color: #8c1d20; font-size: 13.5px; line-height: 1.4; }
+  .franja-nube.oculto { display: none; }
+  .franja-nube .txt { flex: 1; } .franja-nube b { display: block; font-size: 14.5px; }
+  .franja-nube button { flex: none; background: #fff; color: #8c1d20; border: 1px solid #e5484d; }
+  .porsubir { display: inline-block; margin-left: 4px; padding: 1px 8px; border-radius: 99px; background: #fff1cc; color: #7a5200; font-size: 11.5px; font-weight: 700; white-space: nowrap; }
 </style>
 </head>
 <body>
@@ -268,6 +273,10 @@
   <a href="musicos.html" class="icono-btn" id="btnMusicos" title="Vista de músicos">🎸</a>
   <button class="icono-btn" id="btnAjustes" title="Ajustes" aria-label="Ajustes"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button>
 </header>
+<div id="franjaNube" class="franja-nube oculto" role="status">
+  <div class="txt"><b id="franjaTitulo"></b><span id="franjaTexto"></span></div>
+  <button type="button" class="chico" id="btnReconectar">🔄 Reconectar</button>
+</div>
 
 <main>
   <!-- ======= PESTAÑAS ======= -->
@@ -557,7 +566,7 @@ Santo, santo…"></textarea>
 <script src="comun.js?v=13"></script>
 <script src="biblia.js?v=13"></script>
 <script type="module">
-import './nube.js?v=19';
+import './nube.js?v=20';
 
 let canciones = [], estado = {}, prog = { cultos: [], turnos: [], participaciones: [], bloques: [], plantillas: [] };
 let tab = 'inicio', equipoModo = 'hermanos', verPasados = false;
@@ -775,6 +784,31 @@ function tipoDeCultos(cancionId) {
   return prev ? prev.tipo : '';
 }
 const etiquetaTipo = t => { const k = categoria(t); return k ? `<span class="etq-cat" style="--c:${k.color}">${escaparHTML(k.icono + ' ' + k.nombre)}</span>` : ''; };
+// ---- aviso de conexión con la nube ----
+let sinNube = false, enNube = true, esperaNube = null, quedaban = 0;
+const pendientes = () => (window.API && API.porSubir ? API.porSubir() : []);
+function pintarFranja() {
+  $('franjaNube').classList.toggle('oculto', !sinNube);
+  if (!sinNube) return;
+  const n = pendientes().length, internet = navigator.onLine;
+  $('franjaTitulo').textContent = internet ? '⚠️ Sin conexión con la nube' : '📴 Sin internet';
+  $('franjaTexto').textContent = (n ? n + (n === 1 ? ' alabanza por subir. ' : ' alabanzas por subir. ') : 'Lo que guardes queda en este celular. ') + 'Se sube sola al volver la conexión.';
+  $('btnReconectar').classList.toggle('oculto', !internet);
+}
+function cambioNube(ok) {
+  enNube = ok;
+  $('conexion').classList.toggle('on', ok);
+  clearTimeout(esperaNube);
+  const poner = v => { const antes = sinNube; sinNube = v; pintarFranja(); if (antes !== v) { if (!v) aviso(pendientes().length ? 'Conectado de nuevo ⏳ Subiendo…' : 'Conectado de nuevo ✔'); repintar(); } };
+  if (ok) poner(false); else esperaNube = setTimeout(() => poner(true), navigator.onLine ? 5000 : 600); // un corte de un instante no molesta
+}
+$('btnReconectar').onclick = () => location.reload();
+function revisarSubidas() {
+  const n = pendientes().length;
+  if (quedaban && !n && enNube) aviso('Todo subido a la nube ✔');
+  quedaban = sinNube || (quedaban && n) ? n : 0;
+  pintarFranja();
+}
 function filaCancion(c, conTipo, clasificar) {
   const enCultos = prog.turnos.filter(t => t.cancionId === c.id).length;
   return `<div class="tarjeta cancion" data-id="${c.id}">
@@ -782,7 +816,7 @@ function filaCancion(c, conTipo, clasificar) {
       <div class="info">
         <div class="tit">${escaparHTML(c.titulo)}</div>
         <div class="sub">${c.cantante ? '🎤 ' + escaparHTML(c.cantante) : '<span class="tenue">Sin cantante</span>'}
-          ${enCultos ? ' · <span class="encult">📅 ' + enCultos + ' culto' + (enCultos > 1 ? 's' : '') + '</span>' : ''}${conTipo ? ' ' + etiquetaTipo(parteDe(c)) : ''}</div>
+          ${enCultos ? ' · <span class="encult">📅 ' + enCultos + ' culto' + (enCultos > 1 ? 's' : '') + '</span>' : ''}${conTipo ? ' ' + etiquetaTipo(parteDe(c)) : ''}${sinNube && pendientes().includes(c.id) ? ' <span class="porsubir">⏳ Por subir</span>' : ''}</div>
       </div>
       ${clasificar ? `<div class="clasificar"><button data-clasificar="${c.id}" data-a="adoracion" title="Es de adoración">🙏</button><button data-clasificar="${c.id}" data-a="coros" title="Es un coro">🎉</button></div>` : '<span class="tenue">›</span>'}
     </div>`;
@@ -1887,7 +1921,7 @@ $('btnGuardar').onclick = async () => {
     if (datos.cantante.trim() && !miNombre) { miNombre = datos.cantante.trim(); guardarLocal('miNombre', miNombre); }
     canciones = await API.canciones();
     if (cultoId) { await API.guardarTurno({ cultoId, cancionId: g.id, cantante: datos.cantante.trim(), tono: datos.tono.trim(), tipo: $('fTipo').value }); prog = await API.programa(); }
-    aviso(separo ? 'Guardada ✔ Los acordes pasaron a 🎼 Partituras (no salen en la LED)' : 'Guardada ✔ Se copiará sola a la PC de la iglesia');
+    aviso(!enNube ? 'Guardada en tu celular ✔ Se subirá sola cuando vuelva la conexión' : separo ? 'Guardada ✔ Los acordes pasaron a 🎼 Partituras (no salen en la LED)' : 'Guardada ✔ Se copiará sola a la PC de la iglesia');
     abrir(g.id);
   } catch (e) { aviso('No se pudo guardar: ' + e.message, true); }
   $('btnGuardar').disabled = false;
@@ -1914,9 +1948,9 @@ async function cargar() {
   irATab('inicio');
 }
 escucharEventos({
-  conexion: ok => $('conexion').classList.toggle('on', ok),
+  conexion: cambioNube,
   estado: e => { estado = e; },
-  canciones: async () => { canciones = await API.canciones(); repintar(); },
+  canciones: async () => { canciones = await API.canciones(); revisarSubidas(); repintar(); },
   programa: async () => { prog = await API.programa(); await cargarInstrumentos(); await cargarCategorias(); repintar(); }
 });
 cargar();
