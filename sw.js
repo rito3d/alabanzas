@@ -6,7 +6,7 @@
 //  IMPORTANTE: cada vez que cambies algún archivo de la app,
 //  sube el número de VERSION para que los teléfonos se actualicen.
 // =============================================================
-const VERSION = 'alabanzas-v14';
+const VERSION = 'alabanzas-v15';
 
 // (los archivos biblia-*.json no van aquí: se guarda sola la primera vez que se abre la Biblia)
 const ARCHIVOS = [
@@ -20,6 +20,8 @@ const ARCHIVOS = [
   'nube.js',
   'config.js',
   'instalar.js',
+  'conectar.html',
+  'jsqr.js',
   'manifest.json',
   'icono.svg',
   'iconos/icono-192.png',

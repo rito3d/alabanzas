@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#12152b">
+<title>Conectar control LED</title>
+<link rel="manifest" href="manifest.json">
+<style>
+  body{margin:0;background:radial-gradient(700px 400px at 20% -5%,rgba(99,86,240,.35),transparent 65%),#12152b;color:#eef1fb;font:16px system-ui,-apple-system,sans-serif;min-height:100vh}
+  main{max-width:460px;margin:0 auto;padding:calc(16px + env(safe-area-inset-top)) 16px 30px;display:flex;flex-direction:column;gap:14px}
+  header{display:flex;align-items:center;gap:12px} h1{font-size:21px;margin:0}
+  a.volver{display:flex;align-items:center;justify-content:center;width:44px;height:44px;border-radius:14px;background:#262b50;color:#fff;text-decoration:none;font-size:24px}
+  section{background:#1f2342;border:1px solid #363c68;border-radius:20px;padding:16px;display:flex;flex-direction:column;gap:10px}
+  h2{margin:0;font-size:18px} .dir{font-size:13px;color:#aab3d8;word-break:break-all}
+  button,.btn{min-height:50px;border-radius:14px;border:1px solid #454b78;background:#262b50;color:#fff;font:600 16px inherit;font-family:inherit;display:flex;align-items:center;justify-content:center;text-decoration:none;padding:0 12px}
+  .prim{background:linear-gradient(135deg,#8b7cf6,#5b45d8);border-color:#c4b5fd} .abrir{background:#e9b04f;border:0;color:#1a1f45}
+  .dos{display:grid;grid-template-columns:1fr 1fr;gap:8px} .nota{font-size:13px;color:#aab3d8;line-height:1.5}
+  #cam{position:fixed;inset:0;background:#000;z-index:5;display:flex;flex-direction:column;gap:12px;padding:20px;justify-content:center}
+  video{width:100%;border-radius:18px;max-height:65vh;object-fit:cover}
+  [hidden]{display:none!important}
+</style>
+</head>
+<body>
+<main>
+  <header><a class="volver" href="index.html" aria-label="Volver">‹</a><h1>Control de la pantalla LED</h1></header>
+  <div class="nota">¿Dónde estás? Elige y toca <b>Abrir control</b>.</div>
+  <div id="lugares" style="display:flex;flex-direction:column;gap:14px"></div>
+  <button type="button" class="prim" id="agregar">＋ Agregar otro lugar</button>
+  <div class="nota">Si la página sale en blanco: la PC debe estar encendida con <b>MMM LED</b> abierto, y <b>Tailscale</b> activado si no estás en su mismo WiFi.</div>
+</main>
+<div id="cam" hidden>
+  <div style="text-align:center">Apunta al código QR de MMM LED</div>
+  <video playsinline muted></video>
+  <button type="button" id="cerrar">Cancelar</button>
+</div>
+<script src="jsqr.js"></script>
+<script>
+const FIJOS = [['iglesia', '⛪ Iglesia'], ['casa', '🏠 Casa']];
+function otros() { try { const l = JSON.parse(localStorage.getItem('controlLED_otros')); return Array.isArray(l) ? l.filter(x => Array.isArray(x) && x.length === 2) : []; } catch { return []; } }
+function guardarOtros(l) { try { localStorage.setItem('controlLED_otros', JSON.stringify(l)); } catch {} pintar(); }
+const clave = k => 'controlLED_' + k;
+const leer = k => { try { return localStorage.getItem(clave(k)) || ''; } catch { return ''; } };
+const video = document.querySelector('video'), cam = document.getElementById('cam');
+let flujo = null;
+
+// solo direcciones de la red local o de Tailscale
+function revisar(texto) {
+  let t = String(texto || '').trim();
+  if (!t) return '';
+  if (!/^https?:\/\//i.test(t)) t = 'http://' + t;
+  let u; try { u = new URL(t); } catch { return ''; }
+  const h = u.hostname;
+  const ip = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(h);
+  const local = ip ? (+ip[1] === 10 || (+ip[1] === 192 && +ip[2] === 168) || (+ip[1] === 172 && +ip[2] >= 16 && +ip[2] <= 31) || (+ip[1] === 100 && +ip[2] >= 64 && +ip[2] <= 127))
+    : (/\.(local|ts\.net)$/i.test(h));
+  if (!local || u.username || u.password) return '';
+  if (!u.port && !h.endsWith('.ts.net')) u.port = '3000';
+  return u.origin + '/control';
+}
+function guardar(k, texto) {
+  const d = revisar(texto);
+  if (!d) return alert('Esa dirección no es de MMM LED. Usa el código QR «Control» del programa.');
+  try { localStorage.setItem(clave(k), d); } catch {}
+  pintar();
+}
+function pintar() {
+  const caja = document.getElementById('lugares'); caja.innerHTML = '';
+  for (const [k, nombre] of FIJOS.concat(otros())) {
+    const propio = !FIJOS.some(f => f[0] === k);
+    const d = leer(k), s = document.createElement('section');
+    s.innerHTML = '<h2></h2><div class="dir"></div>' + (d ? '<a class="btn abrir">Abrir control</a>' : '')
+      + '<div class="dos"><button type="button" class="prim" data-a="qr">📷 Escanear QR</button><button type="button" data-a="escribir">⌨️ Escribir</button></div>'
+      + (propio ? '<div class="dos"><button type="button" data-a="nombre">✏️ Nombre</button><button type="button" data-a="quitar">🗑 Quitar</button></div>' : '');
+    s.querySelector('h2').textContent = nombre;
+    s.querySelector('.dir').textContent = d || 'Todavía sin conectar';
+    if (d) s.querySelector('a').href = d;
+    s.querySelector('[data-a=qr]').onclick = () => escanear(k);
+    s.querySelector('[data-a=escribir]').onclick = () => { const t = prompt('Dirección de MMM LED (ej.: 192.168.1.20:3000)', d); if (t) guardar(k, t); };
+    if (propio) {
+      s.querySelector('[data-a=nombre]').onclick = () => { const n = pedirNombre(nombre); if (n) guardarOtros(otros().map(x => x[0] === k ? [k, n] : x)); };
+      s.querySelector('[data-a=quitar]').onclick = () => { if (!confirm('¿Quitar «' + nombre + '»?')) return; try { localStorage.removeItem(clave(k)); } catch {} guardarOtros(otros().filter(x => x[0] !== k)); };
+    }
+    caja.appendChild(s);
+  }
+}
+function parar() { if (flujo) flujo.getTracks().forEach(t => t.stop()); flujo = null; cam.hidden = true; }
+async function escanear(k) {
+  try { flujo = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } }); }
+  catch { return alert('No se pudo usar la cámara. Permítela o toca «Escribir».'); }
+  cam.hidden = false; video.srcObject = flujo; await video.play();
+  const lienzo = document.createElement('canvas'), g = lienzo.getContext('2d', { willReadFrequently: true });
+  (function mirar() {
+    if (!flujo) return;
+    if (video.videoWidth) {
+      lienzo.width = video.videoWidth; lienzo.height = video.videoHeight; g.drawImage(video, 0, 0);
+      const r = jsQR(g.getImageData(0, 0, lienzo.width, lienzo.height).data, lienzo.width, lienzo.height);
+      if (r && r.data) { parar(); return guardar(k, r.data); }
+    }
+    requestAnimationFrame(mirar);
+  })();
+}
+function pedirNombre(antes) { return (prompt('Nombre del lugar (ej.: Campaña, Anexo)', antes || '') || '').trim().slice(0, 30); }
+document.getElementById('agregar').onclick = () => { const n = pedirNombre(); if (n) guardarOtros(otros().concat([['l' + Date.now(), n]])); };
+document.getElementById('cerrar').onclick = parar;
+pintar();
+</script>
+</body>
+</html>
