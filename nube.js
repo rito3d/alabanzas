@@ -242,6 +242,7 @@ const colFotos = collection(db, 'grupos', codigo, 'partituras');
 let canciones = [], todas = new Map(), estado = { listaCulto: [], cancionId: null, seccion: 0, cantante: '' };
 let instrumentos = null; // lista del grupo (estado/instrumentos); null = la de siempre
 let progDocs = new Map();
+let categorias = []; // pestañas de Alabanzas agregadas y colores (estado/categorias)
 const oyentes = [];
 const disparar = (tipo, datos) => { for (const m of oyentes) if (m[tipo]) { try { m[tipo](datos); } catch (e) { console.error(e); } } };
 const fallo = e => { console.error(e); window.aviso && aviso('No se pudo guardar en la nube: ' + (e.code || e.message), true); };
@@ -277,6 +278,7 @@ onSnapshot(colEstado, snap => {
   for (const ch of snap.docChanges()) {
     const id = ch.doc.id, d = ch.doc.data() || {};
     if (/^(c_|t_|p_|b_|pl_)/.test(id)) { if (ch.type === 'removed') progDocs.delete(id); else progDocs.set(id, d); cambioProg = true; }
+    else if (id === 'categorias') { categorias = Array.isArray(d.lista) ? d.lista : []; cambioProg = true; }
     else if (id === 'instrumentos') { instrumentos = Array.isArray(d.lista) ? d.lista : null; cambioProg = true; }
     else if (id === 'envivo') { estado.cancionId = d.cancionId || null; estado.seccion = +d.seccion || 0; estado.cantante = d.cantante || ''; estado.tono = d.tono || ''; cambioEstado = true; }
   }
@@ -290,7 +292,7 @@ window.addEventListener('offline', () => disparar('conexion', false));
 const limpiar = c => ({
   titulo: String(c.titulo || '').trim().slice(0, 150),
   // parte del culto a la que pertenece la alabanza: 'adoracion' o 'coros' ('' = sin clasificar)
-  tipo: c.tipo === 'adoracion' || c.tipo === 'coros' ? c.tipo : '',
+  tipo: /^(adoracion|coros|x_[a-z0-9]{1,20})$/.test(c.tipo || '') ? c.tipo : '', // x_… = pestaña agregada
   cantante: String(c.cantante || '').trim().slice(0, 80),
   tono: String(c.tono || '').trim().slice(0, 12), autor: String(c.autor || '').trim().slice(0, 100),
   letra: String(c.letra || '').replace(/\r\n/g, '\n').slice(0, 30000), notas: String(c.notas || '').trim().slice(0, 500),
@@ -384,6 +386,14 @@ window.API = {
     setDoc(doc(colCanciones, id), { ...resto, borrada: true, actualizada: new Date().toISOString(), sello: serverTimestamp() }).catch(fallo);
     if (estado.listaCulto.includes(id)) guardarCulto(estado.listaCulto.filter(x => x !== id));
     return { ok: true };
+  },
+  // ---- pestañas de Alabanzas ----
+  async categorias() { await primeraCarga; return categorias.slice(); },
+  async guardarCategorias(lista) {
+    categorias = lista.slice(0, 20).map(x => ({ id: String(x.id).slice(0, 24), nombre: String(x.nombre || '').trim().slice(0, 24), icono: String(x.icono || '').slice(0, 4), color: /^#[0-9a-f]{6}$/i.test(x.color) ? x.color : '' }));
+    setDoc(doc(colEstado, 'categorias'), { lista: categorias, actualizada: new Date().toISOString(), sello: serverTimestamp() }).catch(fallo);
+    disparar('programa', {});
+    return categorias.slice();
   },
   // ---- instrumentos del grupo (pestañas de partituras) ----
   async instrumentos() { await primeraCarga; return (instrumentos || INSTRUMENTOS_BASE).slice(); },

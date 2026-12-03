@@ -162,6 +162,17 @@
   .turno.ordenando { cursor: default; }
   .ayuda-orden { padding: 8px 14px; font-size: 13px; color: var(--tenue); border-top: 1px solid var(--borde); }
   .tipos { display: flex; gap: 8px; margin-top: 6px; }
+  #fTipoCancion { flex-wrap: wrap; } #fTipoCancion button { flex: 1 0 40%; }
+  #fTipoCancion button.sel { background: var(--c) !important; border-color: var(--c) !important; box-shadow: none !important; color: #fff !important; }
+  .cats { display: flex; flex-wrap: wrap; gap: 8px; padding: 2px 0 6px; margin-bottom: 10px; }
+  .cats button { flex: 1 0 auto; white-space: nowrap; border-radius: 13px; padding: 10px 14px; font-weight: 600; background: color-mix(in srgb, var(--c) 16%, transparent) !important; border: 1.5px solid color-mix(in srgb, var(--c) 60%, transparent) !important; color: var(--texto) !important; }
+  .cats button.sel { background: var(--c) !important; border-color: var(--c) !important; color: #fff !important; box-shadow: 0 0 14px color-mix(in srgb, var(--c) 55%, transparent); }
+  .cats .cuenta { font-weight: 500; opacity: .75; margin-left: 5px; }
+  .etq-cat { display: inline-block; font-size: 11px; font-weight: 700; border-radius: 7px; padding: 1px 7px; background: var(--c); color: #fff; }
+  .muestras { display: flex; flex-wrap: wrap; gap: 10px; margin: 6px 0 4px; }
+  .muestras button { width: 44px; height: 44px; padding: 0; border-radius: 50%; border: 3px solid transparent !important; font-size: 20px; }
+  .muestras.colores button { background: var(--c) !important; }
+  .muestras button.sel { border-color: var(--texto) !important; transform: scale(1.08); }
   .tipos button { flex: 1; padding: 11px 6px; }
   .tipos button.sel { background: var(--navy); color: #fff; border-color: var(--navy); font-weight: 700; }
   .vers-prev { font-size: 14px; line-height: 1.5; background: var(--panel2); border-radius: 10px; padding: 10px 12px; margin-top: 8px; max-height: 26vh; overflow-y: auto; white-space: pre-line; }
@@ -306,8 +317,8 @@
     </div>
     <div class="elegir-nombre" data-para="fCantante"></div>
     <datalist id="listaCantantes"></datalist>
-    <label>¿Es de adoración o es un coro?</label>
-    <div class="tipos" id="fTipoCancion"><button type="button" data-tipo="adoracion">🙏 Adoración</button><button type="button" data-tipo="coros">🎉 Coros</button></div>
+    <label>¿En qué pestaña va?</label>
+    <div class="tipos" id="fTipoCancion"></div>
     <div id="cajaCultoEditor">
       <div class="fila">
         <div><label>¿Para qué culto? (opcional)</label><select id="fCulto"></select></div>
@@ -504,6 +515,25 @@ Santo, santo…"></textarea>
 </div>
 
 <!-- ======= VENTANA: ajustes ======= -->
+<div class="modal oculto" id="modalCategoria">
+  <div class="hoja">
+    <h3 id="ctTitulo">Nueva pestaña</h3>
+    <div id="ctSoloPropia">
+      <label>Nombre</label>
+      <input id="ctNombre" maxlength="24" placeholder="Ej: Himnos, Especiales" autocomplete="off">
+      <label>Dibujo</label>
+      <div class="muestras" id="ctIconos"></div>
+    </div>
+    <label>Color</label>
+    <div class="muestras colores" id="ctColores"></div>
+    <div class="acciones">
+      <button class="peligro" id="ctBorrar">🗑 Quitar pestaña</button>
+      <button id="ctCancelar">Cancelar</button>
+      <button class="prim" id="ctGuardar">✔ Guardar</button>
+    </div>
+  </div>
+</div>
+
 <div class="modal oculto" id="modalAjustes">
   <div class="hoja">
     <h3>⚙️ Ajustes</h3>
@@ -527,7 +557,7 @@ Santo, santo…"></textarea>
 <script src="comun.js?v=13"></script>
 <script src="biblia.js?v=13"></script>
 <script type="module">
-import './nube.js?v=18';
+import './nube.js?v=19';
 
 let canciones = [], estado = {}, prog = { cultos: [], turnos: [], participaciones: [], bloques: [], plantillas: [] };
 let tab = 'inicio', equipoModo = 'hermanos', verPasados = false;
@@ -726,12 +756,25 @@ $('nav').onclick = e => { const b = e.target.closest('[data-tab]'); if (b) irATa
 
 // ---------- filas ----------
 // a qué parte pertenece: lo que se eligió en la alabanza o, si no, lo que se usó en los cultos
-const parteDe = c => c.tipo || tipoDeCultos(c.id);
+const parteDe = c => c.tipo && categoria(c.tipo) ? c.tipo : tipoDeCultos(c.id);
+
+// ---------- pestañas de Alabanzas: Adoración, Coros y las que agregue el administrador ----------
+const COLORES = ['#7c4dff', '#e0742b', '#e0457b', '#d93636', '#1f9d61', '#0f8fa8', '#2f6fe0', '#b8860b', '#6b7280'];
+const ICONOS = ['🎵', '📖', '⭐', '🕊️', '🔥', '👶', '🎄', '👑', '❤️', '✝️'];
+let propias = [];
+const cargarCategorias = async () => { try { if (API.categorias) propias = await API.categorias(); } catch {} };
+function categorias() {
+  const de = id => propias.find(x => x.id === id) || {};
+  return [{ id: 'adoracion', nombre: 'Adoración', icono: '🙏', color: de('adoracion').color || COLORES[0] },
+    { id: 'coros', nombre: 'Coros', icono: '🎉', color: de('coros').color || COLORES[1] },
+    ...propias.filter(x => /^x_/.test(x.id) && x.nombre).map(x => ({ ...x, icono: x.icono || '🎵', color: x.color || COLORES[6] }))];
+}
+const categoria = id => categorias().find(x => x.id === id);
 function tipoDeCultos(cancionId) {
   const prev = prog.turnos.filter(t => t.cancionId === cancionId && t.tipo).sort((a, b) => String(b.actualizada).localeCompare(String(a.actualizada)))[0];
   return prev ? prev.tipo : '';
 }
-const etiquetaTipo = t => t === 'coros' ? '<span class="etq-tipo coros">🎉 Coro</span>' : t === 'adoracion' ? '<span class="etq-tipo">🙏 Adoración</span>' : '';
+const etiquetaTipo = t => { const k = categoria(t); return k ? `<span class="etq-cat" style="--c:${k.color}">${escaparHTML(k.icono + ' ' + k.nombre)}</span>` : ''; };
 function filaCancion(c, conTipo, clasificar) {
   const enCultos = prog.turnos.filter(t => t.cancionId === c.id).length;
   return `<div class="tarjeta cancion" data-id="${c.id}">
@@ -1004,30 +1047,35 @@ function pintarLista() {
   // alabanzas: pestañas Adoración / Coros; el buscador busca en todas
   const q = normalizar($('buscar').value);
   let l = canciones.slice().sort((a, b) => a.titulo.localeCompare(b.titulo, 'es'));
-  const cuenta = { adoracion: 0, coros: 0, '': 0 };
-  l.forEach(c => cuenta[parteDe(c)]++);
-  if (tipoLista === '' && !cuenta['']) tipoLista = 'adoracion';
+  const cats = categorias(), cuenta = {};
+  l.forEach(c => { const k = parteDe(c); cuenta[k] = (cuenta[k] || 0) + 1; });
+  if (tipoLista === '' ? !cuenta[''] : !categoria(tipoLista)) tipoLista = 'adoracion';
   if (q) {
     l = l.filter(c => normalizar(c.titulo + ' ' + c.cantante + ' ' + c.autor + ' ' + c.letra).includes(q));
     cont.innerHTML = `<div class="tenue" style="margin:0 4px 10px">🔎 Buscando en todas · ${l.length} resultado(s)</div>`
       + (l.length ? l.map(c => filaCancion(c, true)).join('') : '<div class="vacio">No hay alabanzas con esa búsqueda.</div>');
     return;
   }
-  const seg = `<div class="segm">
-      <button data-lista="adoracion" class="${tipoLista === 'adoracion' ? 'sel' : ''}">🙏 Adoración<span class="cuenta">${cuenta.adoracion}</span></button>
-      <button data-lista="coros" class="${tipoLista === 'coros' ? 'sel' : ''}">🎉 Coros<span class="cuenta">${cuenta.coros}</span></button>
-      ${cuenta[''] ? `<button data-lista="" class="${tipoLista === '' ? 'sel' : ''}">❓ Sin parte<span class="cuenta">${cuenta['']}</span></button>` : ''}
+  const esAdmin = !!leerLocal('esAdmin');
+  const pestana = (id, color, texto) => `<button data-lista="${id}" style="--c:${color}" class="${tipoLista === id ? 'sel' : ''}">${escaparHTML(texto)}<span class="cuenta">${cuenta[id] || 0}</span></button>`;
+  const seg = `<div class="cats">${cats.map(k => pestana(k.id, k.color, k.icono + ' ' + k.nombre)).join('')}
+      ${cuenta[''] ? pestana('', COLORES[8], '❓ Sin parte') : ''}
+      ${esAdmin ? `<button data-cat-nueva style="--c:${COLORES[4]}">＋ Agregar</button>${tipoLista ? `<button data-cat-editar style="--c:${COLORES[8]}">🎨 Editar</button>` : ''}` : ''}
     </div>`;
   l = l.filter(c => parteDe(c) === tipoLista);
-  const ayuda = tipoLista === '' ? '<div class="ayuda" style="margin:0 0 10px">Estas alabanzas todavía no dicen si son de adoración o coros. Toca 🙏 o 🎉 para ponerlas en su pestaña.</div>' : '';
+  const ayuda = tipoLista === '' ? '<div class="ayuda" style="margin:0 0 10px">Estas alabanzas todavía no tienen pestaña. Toca 🙏 o 🎉, o ábrela y elige otra.</div>' : '';
+  const corrido = (cont.querySelector('.cats') || {}).scrollLeft || 0;
   cont.innerHTML = seg + avisoUnificar() + ayuda + (l.length ? l.map(c => filaCancion(c, false, tipoLista === '')).join('')
-    : `<div class="vacio">No hay ${tipoLista === 'coros' ? 'coros' : 'alabanzas de adoración'}.<br>Toca “＋ Nueva alabanza”.</div>`);
+    : `<div class="vacio">Todavía no hay nada en «${escaparHTML(tipoLista ? categoria(tipoLista).nombre : 'Sin parte')}».<br>Toca “＋ Nueva alabanza”.</div>`);
+  cont.querySelector('.cats').scrollLeft = corrido;
 }
 
 // ---------- clics en la lista ----------
 async function guardarItem(x) { return x.es === 'bloque' ? API.guardarBloque(x) : API.guardarTurno(x); }
 $('lista').onclick = async e => {
   if (e.target.closest('[data-unificar]')) return unificarNombres();
+  if (e.target.closest('[data-cat-nueva]')) return abrirCategoria(null);
+  if (e.target.closest('[data-cat-editar]')) return abrirCategoria(categoria(tipoLista));
   const tl = e.target.closest('[data-lista]');
   if (tl) { tipoLista = tl.dataset.lista; guardarLocal('tipoLista', tipoLista); return pintarLista(); }
   const cl = e.target.closest('[data-clasificar]');
@@ -1405,7 +1453,7 @@ function pintarVer() {
   const c = actual;
   $('verTitulo').textContent = c.titulo;
   const pt = parteDe(c);
-  $('verSub').textContent = [pt === 'coros' ? '🎉 Coro' : pt === 'adoracion' ? '🙏 Adoración' : '', c.cantante && '🎤 ' + c.cantante, c.autor].filter(Boolean).join(' · ');
+  $('verSub').textContent = [categoria(pt) ? categoria(pt).icono + ' ' + categoria(pt).nombre : '', c.cantante && '🎤 ' + c.cantante, c.autor].filter(Boolean).join(' · ');
   const hoy = hoyISO();
   const prox = prog.turnos.filter(t => t.cancionId === c.id).map(t => ({ t, cu: prog.cultos.find(x => x.id === t.cultoId) }))
     .filter(x => x.cu && x.cu.fecha >= hoy).sort((a, b) => a.cu.fecha.localeCompare(b.cu.fecha));
@@ -1462,8 +1510,8 @@ function abrirModalTurno(o) {
 }
 // Adoración o Coros: se propone lo que se usó antes con esa alabanza
 function tipoSugerido(cancionId) {
-  const c = cancionDe(cancionId);
-  return (c && c.tipo) || tipoDeCultos(cancionId);
+  const c = cancionDe(cancionId); // en los cultos las partes siguen siendo Adoración y Coros
+  return c && (c.tipo === 'adoracion' || c.tipo === 'coros') ? c.tipo : tipoDeCultos(cancionId);
 }
 function pintarTipos() { $('mtTipos').querySelectorAll('button').forEach(b => b.classList.toggle('sel', b.dataset.tipo === mt.tipo)); }
 $('mtTipos').onclick = e => { const b = e.target.closest('[data-tipo]'); if (b) { mt.tipo = b.dataset.tipo; pintarTipos(); } };
@@ -1758,7 +1806,7 @@ function editar(c) {
   $('fNotas').value = c ? c.notas : '';
   $('textoLetra').value = c ? c.letra : '';
   fTipo = c ? parteDe(c) : (tab === 'canciones' && tipoLista ? tipoLista : '');
-  pintarFTipo(); $('fTipo').value = fTipo || 'adoracion';
+  pintarFTipo(); $('fTipo').value = fTipo === 'coros' ? 'coros' : 'adoracion';
   $('btnBorrar').classList.toggle('oculto', !c);
   actualizarNombres();
   const prox = cultosOrdenados(prog).proximos;
@@ -1774,9 +1822,51 @@ function pintarPrevia() {
 }
 $('textoLetra').oninput = pintarPrevia;
 let fTipo = '';
-function pintarFTipo() { $('fTipoCancion').querySelectorAll('button').forEach(b => b.classList.toggle('sel', b.dataset.tipo === fTipo)); }
-$('fTipoCancion').onclick = e => { const b = e.target.closest('[data-tipo]'); if (!b) return; fTipo = b.dataset.tipo; $('fTipo').value = fTipo; pintarFTipo(); };
+function pintarFTipo() { $('fTipoCancion').innerHTML = categorias().map(k => `<button type="button" data-tipo="${k.id}" style="--c:${k.color}" class="${k.id === fTipo ? 'sel' : ''}">${escaparHTML(k.icono + ' ' + k.nombre)}</button>`).join(''); }
+$('fTipoCancion').onclick = e => { const b = e.target.closest('[data-tipo]'); if (!b) return; fTipo = b.dataset.tipo; $('fTipo').value = fTipo === 'coros' ? 'coros' : 'adoracion'; pintarFTipo(); };
 $('btnNueva').onclick = () => editar(null);
+
+// ---------- agregar o cambiar una pestaña (solo el administrador) ----------
+let ct = null;
+function pintarCategoria() {
+  $('ctColores').innerHTML = COLORES.map(c => `<button type="button" data-color="${c}" style="--c:${c}" class="${ct.color === c ? 'sel' : ''}" aria-label="Color"></button>`).join('');
+  $('ctIconos').innerHTML = ICONOS.map(i => `<button type="button" data-icono="${i}" class="${ct.icono === i ? 'sel' : ''}">${i}</button>`).join('');
+}
+function abrirCategoria(k) {
+  ct = k ? { ...k } : { id: '', nombre: '', icono: ICONOS[0], color: COLORES[2] };
+  const fija = ct.id === 'adoracion' || ct.id === 'coros';
+  $('ctTitulo').textContent = fija ? `Color de ${ct.nombre}` : ct.id ? 'Editar pestaña' : 'Nueva pestaña';
+  $('ctNombre').value = ct.nombre;
+  $('ctSoloPropia').classList.toggle('oculto', fija);
+  $('ctBorrar').classList.toggle('oculto', fija || !ct.id);
+  pintarCategoria();
+  $('modalCategoria').classList.remove('oculto');
+}
+const cerrarCategoria = () => $('modalCategoria').classList.add('oculto');
+async function guardarPropias(lista) { propias = await API.guardarCategorias(lista); cerrarCategoria(); pintarLista(); }
+$('modalCategoria').onclick = e => {
+  const c = e.target.closest('[data-color]'), i = e.target.closest('[data-icono]');
+  if (c) { ct.color = c.dataset.color; pintarCategoria(); }
+  else if (i) { ct.icono = i.dataset.icono; pintarCategoria(); }
+  else if (e.target.id === 'modalCategoria' || e.target.id === 'ctCancelar') cerrarCategoria();
+};
+$('ctGuardar').onclick = async () => {
+  const fija = ct.id === 'adoracion' || ct.id === 'coros';
+  if (!fija) {
+    ct.nombre = $('ctNombre').value.trim();
+    if (!ct.nombre) return aviso('Ponle un nombre, por ejemplo Himnos', true);
+    if (categorias().some(k => k.id !== ct.id && normalizar(k.nombre) === normalizar(ct.nombre))) return aviso('Ya hay una pestaña con ese nombre', true);
+    if (!ct.id) ct.id = 'x_' + Date.now().toString(36);
+  }
+  tipoLista = ct.id; guardarLocal('tipoLista', tipoLista);
+  const resto = propias.some(x => x.id === ct.id) ? propias.map(x => x.id === ct.id ? ct : x) : propias.concat(ct);
+  await guardarPropias(resto);
+};
+$('ctBorrar').onclick = async () => {
+  if (!confirm(`¿Quitar la pestaña «${ct.nombre}»? Sus alabanzas no se borran: pasan a «Sin parte».`)) return;
+  tipoLista = 'adoracion';
+  await guardarPropias(propias.filter(x => x.id !== ct.id));
+};
 $('btnCancelar').onclick = () => actual ? abrir(actual.id) : (mostrar('lista'), pintarLista());
 $('btnGuardar').onclick = async () => {
   const datos = {
@@ -1788,7 +1878,7 @@ $('btnGuardar').onclick = async () => {
   };
   const separo = tieneAcordes($('textoLetra').value);
   if (!datos.titulo.trim()) { aviso('Escribe el nombre de la alabanza', true); return $('fTitulo').focus(); }
-  if (!fTipo) return aviso('Elige si es de 🙏 Adoración o de 🎉 Coros', true);
+  if (!fTipo) return aviso('Elige en qué pestaña va', true);
   const cultoId = !actual && $('fCulto').value;
   $('btnGuardar').disabled = true;
   try {
@@ -1820,14 +1910,14 @@ function repintar() {
 }
 async function cargar() {
   try { [canciones, estado, prog] = await Promise.all([API.canciones(), API.estado(), API.programa()]); } catch {}
-  await cargarInstrumentos();
+  await cargarInstrumentos(); await cargarCategorias();
   irATab('inicio');
 }
 escucharEventos({
   conexion: ok => $('conexion').classList.toggle('on', ok),
   estado: e => { estado = e; },
   canciones: async () => { canciones = await API.canciones(); repintar(); },
-  programa: async () => { prog = await API.programa(); await cargarInstrumentos(); repintar(); }
+  programa: async () => { prog = await API.programa(); await cargarInstrumentos(); await cargarCategorias(); repintar(); }
 });
 cargar();
 </script>

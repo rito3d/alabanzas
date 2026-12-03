@@ -27,6 +27,7 @@
   .fila .codigo{font:700 22px ui-monospace,Menlo,monospace;letter-spacing:2px;display:block;color:#fff}
   .tiempos .ancho{grid-column:1/-1}
   #propio{display:flex;gap:8px} #propio input{flex:1;min-width:0} #propio select{height:50px;flex:1}
+  .wa,.fila button.wa{background:#1f8f4e;border-color:#47c47b;color:#fff}
   [hidden]{display:none!important}
 </style>
 </head>
@@ -42,6 +43,13 @@
   <div id="panel" hidden style="display:flex;flex-direction:column;gap:14px">
     <section><h2>Bienvenido</h2><div class="nota" id="quien"></div></section>
     <a class="btn vio" href="conectar.html">📺 Control de la pantalla LED</a>
+    <section>
+      <h2>📤 Enlace del grupo</h2>
+      <div class="nota">El hermano crea su cuenta con su propia contraseña y queda esperando tu permiso.</div>
+      <button type="button" class="wa" id="enlaceWa">Enviar por WhatsApp</button>
+      <button type="button" id="enlaceCopiar">Copiar enlace</button>
+      <div class="nota" id="copiado" role="status"></div>
+    </section>
     <section>
       <h2>🔑 Invitar</h2>
       <input id="para" placeholder="¿Para quién? (nombre)" aria-label="Nombre del invitado" maxlength="80">
@@ -138,11 +146,21 @@ $('crearClave').onclick = () => {
   $('para').value = ''; aviso('');
 };
 const bonita = k => k.slice(0, 4) + '-' + k.slice(4);
+const whatsapp = texto => { location.href = 'https://wa.me/?text=' + encodeURIComponent(texto); };
+const enlaceGrupo = () => { const g = leer('codigoGrupo'); if (!g) aviso('Primero abre la app y entra al grupo en este celular.'); return g && new URL('index.html#' + g, location.href).href; };
+$('enlaceWa').onclick = () => {
+  const e = enlaceGrupo();
+  if (e) whatsapp(`🎵 Alabanzas MMM\n1. Abre este enlace: ${e}\n2. Escribe tu nombre y apellido y elige una contraseña (apúntala).\n3. Avísame para darte permiso.`);
+};
+$('enlaceCopiar').onclick = async () => {
+  const e = enlaceGrupo(); if (!e) return;
+  try { await navigator.clipboard.writeText(e); $('copiado').textContent = '✅ Enlace copiado.'; } catch { $('copiado').textContent = e; }
+};
 async function compartir(c, soloCopiar) {
   const enlace = new URL('index.html#inv-' + c.id, location.href).href;
   const texto = `Tu clave para Alabanzas MMM: ${bonita(c.id)} (${c.hasta ? 'válida hasta el ' + new Date(c.hasta).toLocaleString('es', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' }) : 'sin vencimiento'}). Abre: ${enlace}`;
   try {
-    if (!soloCopiar && navigator.share) await navigator.share({ text: texto });
+    if (!soloCopiar) whatsapp(texto + '\nAl abrirlo, escribe tu nombre y apellido y elige tu contraseña.');
     else { await navigator.clipboard.writeText(texto); aviso('Copiado. Pégalo en WhatsApp.'); }
   } catch (x) { if (x.name !== 'AbortError') aviso('No se pudo compartir.'); }
 }
@@ -151,7 +169,7 @@ function pintarClaves() {
     .sort((a, b) => b.creada - a.creada).map(c => {
       const fila = crear('div', '', 'fila'), datos = crear('div', '', 'datos'), acc = crear('div', '', 'acciones');
       datos.append(crear('span', bonita(c.id), 'codigo'), crear('span', `${c.nombre || 'Sin nombre'} · ${queda(c.hasta)}${c.hasta ? ' · hasta el ' + dia(c.hasta) : ''}`));
-      acc.append(boton('Enviar', 'verde', () => compartir(c)), boton('Copiar', '', () => compartir(c, true)),
+      acc.append(boton('WhatsApp', 'wa', () => compartir(c)), boton('Copiar', '', () => compartir(c, true)),
         boton('Anular', 'rojo', () => { if (confirm(`¿Anular la clave ${bonita(c.id)}? Nadie más podrá usarla.`)) guardarClave(c.id, { anulada: true }); }));
       fila.append(datos, acc); return fila;
     }));
