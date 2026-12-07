@@ -94,7 +94,33 @@
   .en-fila button.pref.sel { color: #fff; border-style: solid; }
   .en-fila .sep { flex: none; width: 1px; background: var(--borde); margin: 4px 2px; }
   .clasificar button { padding: 7px 10px; font-size: 13px; border-radius: 10px; }
-  .flotante { position: fixed; right: 18px; bottom: calc(96px + env(safe-area-inset-bottom)); border-radius: 99px; padding: 14px 20px; box-shadow: 0 8px 24px rgba(20,30,50,.3); font-size: 16px; z-index: 15; }
+  .flotante { position: fixed; right: 18px; bottom: calc(96px + env(safe-area-inset-bottom)); border-radius: 20px; padding: 16px 20px; box-shadow: 0 8px 24px rgba(20,30,50,.3); font-size: 16px; font-weight: 700; z-index: 15; transition: bottom .25s cubic-bezier(.2,.8,.2,1), transform .15s; }
+  .flotante:active { transform: scale(.94); }
+  body.consnack .flotante { bottom: calc(164px + env(safe-area-inset-bottom)); }
+  /* v21: aviso con «Deshacer» (snackbar) */
+  #snack { position: fixed; left: 50%; width: min(560px, calc(100% - 28px)); bottom: calc(96px + env(safe-area-inset-bottom)); z-index: 60; display: flex; align-items: center; gap: 8px; padding: 8px 8px 8px 16px; border-radius: 16px; background: #f1f2fa; color: #1b2038; box-shadow: 0 12px 30px rgba(0,0,0,.4); transform: translate(-50%, 30px); opacity: 0; pointer-events: none; transition: transform .25s cubic-bezier(.2,.8,.2,1), opacity .2s; overflow: hidden; }
+  #snack.ver { transform: translate(-50%, 0); opacity: 1; pointer-events: auto; }
+  #snack p { flex: 1; margin: 0; font-size: 15px; }
+  #snack button { border: 0; background: transparent; color: #5b3fd4; font-weight: 800; padding: 10px 12px; min-height: 44px; box-shadow: none; }
+  #snack i { position: absolute; left: 0; bottom: 0; height: 3px; width: 100%; background: #8b5cf6; transform-origin: left; }
+  #snack.ver i { animation: snackTiempo var(--dur, 6s) linear forwards; }
+  @keyframes snackTiempo { to { transform: scaleX(0); } }
+  /* v21: filtros de Alabanzas (hoja desde abajo) */
+  .bfiltrar { flex: none; display: flex; align-items: center; gap: 6px; white-space: nowrap; border-radius: 12px; }
+  .bfiltrar b { background: var(--acento); color: #1a1f45; border-radius: 99px; font-size: 12px; min-width: 20px; height: 20px; display: inline-grid; place-items: center; padding: 0 5px; }
+  .bfiltrar.on { background: linear-gradient(135deg, #8b5cf6, #5b3fd4); border-color: #a78bfa; color: #fff; }
+  .filtros-activos { display: flex; gap: 6px; flex-wrap: wrap; margin: -4px 0 12px; }
+  .filtros-activos:empty { display: none; }
+  .filtros-activos button { border-radius: 99px; padding: 5px 11px; font-size: 13px; border: 1px solid #a78bfa; background: rgba(139,92,246,.18); color: var(--texto); }
+  .mf-chips { display: flex; gap: 8px; flex-wrap: wrap; }
+  .mf-chips button { border-radius: 99px; padding: 8px 14px; min-height: 40px; font-size: 15px; }
+  .mf-chips button.sel { background: linear-gradient(135deg, #8b5cf6, #5b3fd4); border-color: #a78bfa; color: #fff; }
+  #modalFiltro h4 { margin: 16px 0 8px; font-size: 13px; color: var(--tenue); font-weight: 600; }
+  #modalFiltro .asa { width: 44px; height: 5px; border-radius: 9px; background: var(--borde); margin: -8px auto 12px; }
+  #modalFiltro .pie-f { display: flex; gap: 10px; margin-top: 20px; position: sticky; bottom: calc(-24px - env(safe-area-inset-bottom)); background: inherit; padding: 12px 0 4px; }
+  #modalFiltro .pie-f button { flex: 1; min-height: 50px; }
+  #modalFiltro .pie-f .prim { flex: 2; }
+  @media (prefers-reduced-motion: reduce) { #snack, .flotante { transition: none; } #snack.ver i { animation: none; } }
   .ayuda { font-size: 13px; color: var(--tenue); background: var(--panel); border: 1px dashed var(--borde); border-radius: 12px; padding: 10px 12px; margin-top: 8px; line-height: 1.5; }
   .ayuda code { color: #b9600f; }
   .acciones { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 18px; }
@@ -283,7 +309,9 @@
   <section id="pantallaLista">
     <div class="buscador oculto" id="cajaBuscar">
       <input id="buscar" type="search" placeholder="Buscar alabanza, hermano o letra…">
+      <button type="button" class="bfiltrar oculto" id="btnFiltrar" aria-haspopup="dialog"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M4 6h16M7 12h10M10 18h4"/></svg>Filtrar <b id="nFiltros" class="oculto">0</b></button>
     </div>
+    <div class="filtros-activos" id="filtrosActivos"></div>
     <div id="lista"></div>
 
     <button class="prim flotante oculto" id="btnNueva">＋ Nueva alabanza</button>
@@ -386,6 +414,23 @@ Santo, santo…"></textarea>
 
 <!-- visor de fotos -->
 <div class="visor oculto" id="visor"><button id="visorCerrar">✖ Cerrar</button><img id="visorImg" alt="Partitura"><div class="pie">Toca la foto para acercar</div></div>
+
+<!-- v21: aviso con «Deshacer» -->
+<div id="snack" role="status" aria-live="polite"><p id="snackTxt"></p><button type="button" id="snackDeshacer">DESHACER</button><i></i></div>
+
+<!-- v21: filtros de Alabanzas -->
+<div class="modal oculto" id="modalFiltro" role="dialog" aria-label="Filtrar alabanzas">
+  <div class="hoja">
+    <div class="asa"></div>
+    <h3>Filtrar alabanzas</h3>
+    <div class="tenue" style="font-size:14px">Busca en todas las pestañas.</div>
+    <h4>Quién la canta</h4><div class="mf-chips" data-f="cantante"></div>
+    <h4>Tono</h4><div class="mf-chips" data-f="tono"></div>
+    <h4>Partitura</h4><div class="mf-chips" data-f="partitura"></div>
+    <h4>Cultos</h4><div class="mf-chips" data-f="cultos"></div>
+    <div class="pie-f"><button type="button" id="mfLimpiar">Limpiar</button><button type="button" class="prim" id="mfAplicar">Ver alabanzas</button></div>
+  </div>
+</div>
 
 <!-- barra de pestañas -->
 <nav class="nav" id="nav">
@@ -1067,7 +1112,10 @@ function pintarLista() {
   const conBuscador = tab === 'canciones' || tab === 'partituras' || (tab === 'equipo' && equipoModo === 'hermanos' && !hermanoSel);
   $('cajaBuscar').classList.toggle('oculto', !conBuscador);
   $('buscar').placeholder = tab === 'equipo' ? 'Buscar hermano por nombre…' : tab === 'partituras' ? 'Buscar alabanza para ponerle partitura…' : 'Buscar alabanza, hermano o letra…';
-  $('btnNueva').classList.toggle('oculto', tab !== 'canciones');
+  $('btnNueva').classList.toggle('oculto', tab !== 'canciones' && tab !== 'cultos');
+  $('btnNueva').textContent = tab === 'cultos' ? '＋ Nuevo culto' : '＋ Nueva alabanza';
+  $('btnFiltrar').classList.toggle('oculto', tab !== 'canciones');
+  pintarFiltrosActivos();
   actualizarNombres();
   if (tab === 'partituras') return pintarPartituras(cont);
   if (tab === 'inicio') return pintarInicio(cont);
@@ -1084,10 +1132,11 @@ function pintarLista() {
   const cats = categorias(), cuenta = {};
   l.forEach(c => { const k = parteDe(c); cuenta[k] = (cuenta[k] || 0) + 1; });
   if (tipoLista === '' ? !cuenta[''] : !categoria(tipoLista)) tipoLista = 'adoracion';
-  if (q) {
-    l = l.filter(c => normalizar(c.titulo + ' ' + c.cantante + ' ' + c.autor + ' ' + c.letra).includes(q));
-    cont.innerHTML = `<div class="tenue" style="margin:0 4px 10px">🔎 Buscando en todas · ${l.length} resultado(s)</div>`
-      + (l.length ? l.map(c => filaCancion(c, true)).join('') : '<div class="vacio">No hay alabanzas con esa búsqueda.</div>');
+  if (q || nFiltros()) {
+    if (q) l = l.filter(c => normalizar(c.titulo + ' ' + c.cantante + ' ' + c.autor + ' ' + c.letra).includes(q));
+    l = l.filter(c => pasaFiltros(c));
+    cont.innerHTML = `<div class="tenue" style="margin:0 4px 10px">${q ? '🔎 Buscando' : '🎚 Filtrando'} en todas · ${l.length} resultado(s)</div>`
+      + (l.length ? l.map(c => filaCancion(c, true)).join('') : `<div class="vacio">No hay alabanzas ${q ? 'con esa búsqueda' : 'con estos filtros'}.${nFiltros() ? '<br><button class="chico" data-quitar-filtros="1" style="margin-top:10px">Quitar filtros</button>' : ''}</div>`);
     return;
   }
   const esAdmin = !!leerLocal('esAdmin');
@@ -1104,9 +1153,82 @@ function pintarLista() {
   cont.querySelector('.cats').scrollLeft = corrido;
 }
 
+// ---------- v21: filtros de Alabanzas (hoja desde abajo) ----------
+var filtros, filtrosBorrador;
+function filtrosVacios() { return { cantante: [], tono: [], partitura: [], cultos: [] }; }
+function F() { return filtros || (filtros = filtrosVacios()); }
+function nFiltros() { return Object.values(F()).reduce((a, b) => a + b.length, 0); }
+function tienePartitura(c) { return +c.fotos > 0 || !!String(c.acordes || '').trim() || !!(c.acordesInst && Object.values(c.acordesInst).some(v => String(v || '').trim())); }
+var NOMBRES_F = { partitura: { con: '📷 Con partitura', sin: 'Sin partitura' }, cultos: { en: '📅 En algún culto', ninguno: 'En ningún culto' } };
+function nombreFiltro(g, v) { return g === 'tono' ? 'Tono ' + v : g === 'cantante' ? '🎤 ' + v : NOMBRES_F[g][v]; }
+function pasaFiltros(c, f) {
+  f = f || F();
+  if (f.cantante.length && !f.cantante.some(n => mismoNombre(n, c.cantante))) return false;
+  if (f.tono.length && !f.tono.includes(String(c.tono || '').trim())) return false;
+  if (f.partitura.length === 1 && (f.partitura[0] === 'con') !== tienePartitura(c)) return false;
+  if (f.cultos.length === 1 && (f.cultos[0] === 'en') !== prog.turnos.some(t => t.cancionId === c.id)) return false;
+  return true;
+}
+function pintarFiltrosActivos() {
+  const n = tab === 'canciones' ? nFiltros() : 0;
+  $('nFiltros').textContent = n; $('nFiltros').classList.toggle('oculto', !n);
+  $('btnFiltrar').classList.toggle('on', n > 0);
+  $('filtrosActivos').innerHTML = !n ? '' : Object.entries(F()).flatMap(([g, vs]) => vs.map(v =>
+    `<button type="button" data-g="${g}" data-v="${escaparHTML(v)}" aria-label="Quitar filtro">${escaparHTML(nombreFiltro(g, v))} ✕</button>`)).join('');
+}
+function pintarModalFiltro() {
+  const f = filtrosBorrador, cuenta = {};
+  canciones.forEach(c => { const n = String(c.cantante || '').trim(); if (n) { const k = Object.keys(cuenta).find(x => mismoNombre(x, n)) || n; cuenta[k] = (cuenta[k] || 0) + 1; } });
+  const op = {
+    cantante: Object.keys(cuenta).sort((a, b) => cuenta[b] - cuenta[a] || a.localeCompare(b, 'es')),
+    tono: [...new Set(canciones.map(c => String(c.tono || '').trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'es')),
+    partitura: ['con', 'sin'], cultos: ['en', 'ninguno']
+  };
+  document.querySelectorAll('#modalFiltro .mf-chips').forEach(d => {
+    const g = d.dataset.f;
+    d.innerHTML = op[g].length ? op[g].map(v => `<button type="button" data-v="${escaparHTML(v)}" class="${f[g].includes(v) ? 'sel' : ''}">${escaparHTML(g === 'tono' ? v : g === 'cantante' ? v : NOMBRES_F[g][v])}</button>`).join('') : '<span class="tenue">Todavía no hay</span>';
+  });
+  const n = canciones.filter(c => pasaFiltros(c, f)).length;
+  $('mfAplicar').textContent = n ? `Ver ${n} alabanza${n > 1 ? 's' : ''}` : 'Ninguna coincide';
+}
+$('btnFiltrar').onclick = () => { filtrosBorrador = JSON.parse(JSON.stringify(F())); pintarModalFiltro(); $('modalFiltro').classList.remove('oculto'); };
+$('modalFiltro').onclick = e => {
+  if (e.target.id === 'modalFiltro') return $('modalFiltro').classList.add('oculto');
+  const b = e.target.closest('.mf-chips button'); if (!b) return;
+  const g = b.closest('.mf-chips').dataset.f, v = b.dataset.v, l = filtrosBorrador[g];
+  // con/sin y en/ninguno: solo uno a la vez
+  filtrosBorrador[g] = l.includes(v) ? l.filter(x => x !== v) : (g === 'partitura' || g === 'cultos') ? [v] : l.concat(v);
+  pintarModalFiltro();
+};
+$('mfLimpiar').onclick = () => { filtrosBorrador = filtrosVacios(); pintarModalFiltro(); };
+$('mfAplicar').onclick = () => { filtros = filtrosBorrador; $('modalFiltro').classList.add('oculto'); window.scrollTo(0, 0); pintarLista(); };
+$('filtrosActivos').onclick = e => { const b = e.target.closest('[data-g]'); if (!b) return; F()[b.dataset.g] = F()[b.dataset.g].filter(v => v !== b.dataset.v); pintarLista(); };
+// cerrar la hoja deslizándola hacia abajo
+(() => { const h = $('modalFiltro').querySelector('.hoja'); let y0 = null;
+  h.addEventListener('touchstart', e => { y0 = h.scrollTop <= 0 ? e.touches[0].clientY : null; }, { passive: true });
+  h.addEventListener('touchmove', e => { if (y0 === null) return; const d = e.touches[0].clientY - y0; if (d > 0) h.style.transform = `translateY(${d}px)`; }, { passive: true });
+  h.addEventListener('touchend', e => { if (y0 === null) return; const d = e.changedTouches[0].clientY - y0; h.style.transform = ''; y0 = null; if (d > 90) $('modalFiltro').classList.add('oculto'); });
+})();
+
+// ---------- v21: aviso con «Deshacer» (snackbar) ----------
+var snackFn = null, snackT = null;
+function conDeshacer(msg, fn) {
+  clearTimeout(snackT);
+  const s = $('snack'); s.classList.remove('ver'); void s.offsetWidth;
+  $('snackTxt').textContent = msg; snackFn = fn; $('snackDeshacer').classList.toggle('oculto', !fn);
+  s.classList.add('ver'); document.body.classList.add('consnack');
+  snackT = setTimeout(cerrarSnack, 6000);
+}
+function cerrarSnack() { clearTimeout(snackT); $('snack').classList.remove('ver'); document.body.classList.remove('consnack'); snackFn = null; }
+$('snackDeshacer').onclick = async () => {
+  const fn = snackFn; cerrarSnack(); if (!fn) return;
+  try { await fn(); } catch (x) { aviso('No se pudo deshacer: ' + x.message, true); }
+};
+
 // ---------- clics en la lista ----------
 async function guardarItem(x) { return x.es === 'bloque' ? API.guardarBloque(x) : API.guardarTurno(x); }
 $('lista').onclick = async e => {
+  if (e.target.closest('[data-quitar-filtros]')) { filtros = filtrosVacios(); return pintarLista(); }
   if (e.target.closest('[data-unificar]')) return unificarNombres();
   if (e.target.closest('[data-cat-nueva]')) return abrirCategoria(null);
   if (e.target.closest('[data-cat-editar]')) return abrirCategoria(categoria(tipoLista));
@@ -1176,13 +1298,16 @@ $('lista').onclick = async e => {
   if (b && b.dataset.editarBloque) { const x = prog.bloques.find(y => y.id === b.dataset.editarBloque); return x && abrirModalBloque({ bloque: x }); }
   if (b && b.dataset.quitarBloque) {
     const x = prog.bloques.find(y => y.id === b.dataset.quitarBloque);
-    if (x && confirm(`¿Quitar “${x.titulo || claseDe(x).nombre}” de este culto?`)) { await API.borrarBloque(x.id); prog = await API.programa(); pintarLista(); aviso('Quitado del culto'); }
+    if (x) { await API.borrarBloque(x.id); prog = await API.programa(); pintarLista();
+      conDeshacer(`«${x.titulo || claseDe(x).nombre}» quitado del culto`, async () => { await API.guardarBloque({ ...x }); prog = await API.programa(); pintarLista(); aviso('Vuelve a estar en el culto ✔'); }); }
     return;
   }
   if (b && b.dataset.quitarPart) {
     const x = prog.participaciones.find(y => y.id === b.dataset.quitarPart);
-    if (x && confirm(`¿Quitar a ${x.nombre} (${x.rol || 'participa'}) de este culto?`)) {
-      try { await API.borrarParticipacion(x.id); prog = await API.programa(); pintarLista(); aviso('Quitado del culto'); } catch (e2) { aviso(e2.message, true); }
+    if (x) {
+      try { await API.borrarParticipacion(x.id); prog = await API.programa(); pintarLista();
+        conDeshacer(`${x.nombre} quitado del culto`, async () => { await API.guardarParticipacion({ ...x }); prog = await API.programa(); pintarLista(); aviso('Vuelve a estar en el culto ✔'); });
+      } catch (e2) { aviso(e2.message, true); }
     }
     return;
   }
@@ -1190,8 +1315,10 @@ $('lista').onclick = async e => {
   if (h) { tab = 'equipo'; equipoModo = 'hermanos'; hermanoSel = h.dataset.hermano; $('nav').querySelectorAll('button').forEach(x => x.classList.toggle('sel', x.dataset.tab === 'equipo')); window.scrollTo(0, 0); return pintarLista(); }
   if (b && b.dataset.quitarTurno) {
     const t = prog.turnos.find(x => x.id === b.dataset.quitarTurno), c = t && cancionDe(t.cancionId);
-    if (t && confirm(`¿Quitar “${c ? c.titulo : ''}” de este culto?\n(La alabanza no se borra)`)) {
-      try { await API.borrarTurno(t.id); prog = await API.programa(); pintarLista(); aviso('Quitada del culto'); } catch (x) { aviso(x.message, true); }
+    if (t) {
+      try { await API.borrarTurno(t.id); prog = await API.programa(); pintarLista();
+        conDeshacer(`«${c ? c.titulo : 'Alabanza'}» quitada del culto`, async () => { await API.guardarTurno({ ...t }); prog = await API.programa(); pintarLista(); aviso('Vuelve a estar en el culto ✔'); });
+      } catch (x) { aviso(x.message, true); }
     }
     return;
   }
@@ -1667,9 +1794,11 @@ $('mbGuardar').onclick = async () => {
   } catch (x) { aviso(x.message, true); }
 };
 $('mbBorrar').onclick = async () => {
-  if (!mb.bloque || !confirm('¿Quitar este bloque del culto?')) return;
-  await API.borrarBloque(mb.bloque.id); prog = await API.programa();
-  $('modalBloque').classList.add('oculto'); aviso('Quitado del culto'); pintarLista();
+  if (!mb.bloque) return;
+  const x = mb.bloque;
+  await API.borrarBloque(x.id); prog = await API.programa();
+  $('modalBloque').classList.add('oculto'); pintarLista();
+  conDeshacer(`«${x.titulo || claseDe(x).nombre}» quitado del culto`, async () => { await API.guardarBloque({ ...x }); prog = await API.programa(); pintarLista(); aviso('Vuelve a estar en el culto ✔'); });
 };
 
 // ---------- Ventana: poner a un hermano en un culto ----------
@@ -1858,7 +1987,7 @@ $('textoLetra').oninput = pintarPrevia;
 let fTipo = '';
 function pintarFTipo() { $('fTipoCancion').innerHTML = categorias().map(k => `<button type="button" data-tipo="${k.id}" style="--c:${k.color}" class="${k.id === fTipo ? 'sel' : ''}">${escaparHTML(k.icono + ' ' + k.nombre)}</button>`).join(''); }
 $('fTipoCancion').onclick = e => { const b = e.target.closest('[data-tipo]'); if (!b) return; fTipo = b.dataset.tipo; $('fTipo').value = fTipo === 'coros' ? 'coros' : 'adoracion'; pintarFTipo(); };
-$('btnNueva').onclick = () => editar(null);
+$('btnNueva').onclick = () => tab === 'cultos' ? abrirModalCulto(null) : editar(null);
 
 // ---------- agregar o cambiar una pestaña (solo el administrador) ----------
 let ct = null;
@@ -1927,10 +2056,12 @@ $('btnGuardar').onclick = async () => {
   $('btnGuardar').disabled = false;
 };
 $('btnBorrar').onclick = async () => {
-  if (!actual || !confirm(`¿Borrar “${actual.titulo}” para siempre?`)) return;
-  await API.borrarCancion(actual.id);
+  if (!actual) return;
+  const c = { ...actual };
+  await API.borrarCancion(c.id);
   canciones = await API.canciones(); actual = null;
-  aviso('Alabanza borrada'); mostrar('lista'); pintarLista();
+  mostrar('lista'); pintarLista();
+  conDeshacer(`«${c.titulo}» borrada`, async () => { await API.guardarCancion(c); canciones = await API.canciones(); pintarLista(); aviso('Alabanza recuperada ✔'); });
 };
 
 // ---------- Inicio y tiempo real ----------
