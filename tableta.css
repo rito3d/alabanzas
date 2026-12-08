@@ -1,0 +1,56 @@
+/* =============================================================
+   Alabanzas MMM · versión para iPad / tableta (v22)
+   Solo se carga en pantallas de 760 px o más (ver <link media> en index.html).
+   Los teléfonos no lo cargan: se ven igual que antes.
+   ============================================================= */
+
+/* ---------- más ancho ---------- */
+html body main { max-width: 1120px; padding: 22px 28px 130px; }
+html body header.barra { padding-left: max(20px, calc((100vw - 1120px) / 2 + 20px)); padding-right: max(20px, calc((100vw - 1120px) / 2 + 20px)); }
+html body .nav { width: min(80vw, 620px); }
+html body .nav button { font-size: 13px; }
+
+/* ---------- listas en dos columnas (Alabanzas, Partituras, Equipo) ---------- */
+html body[data-tab=canciones] #lista,
+html body[data-tab=partituras] #lista,
+html body[data-tab=equipo] #eqCont { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 12px; align-items: start; }
+html body[data-tab=canciones] #lista > *,
+html body[data-tab=partituras] #lista > *,
+html body[data-tab=equipo] #eqCont > * { grid-column: 1 / -1; }
+html body[data-tab=canciones] #lista > .tarjeta.cancion,
+html body[data-tab=partituras] #lista > .tarjeta.cancion,
+html body[data-tab=equipo] #eqCont > .tarjeta.hermano { grid-column: auto; margin: 0; }
+
+/* ---------- Cultos: tarjetas lado a lado, en orden de fecha ---------- */
+@media (min-width: 1000px) {
+  html body[data-tab=cultos] #lista { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; align-items: start; }
+  html body[data-tab=cultos] #lista > * { grid-column: 1 / -1; }
+  html body[data-tab=cultos] #lista > .tarjeta.culto { grid-column: auto; margin: 0; }
+  html body[data-tab=cultos] #lista > .acciones { margin: 0 !important; }
+}
+
+/* ---------- Inicio: a la izquierda tú y la semana, a la derecha el culto del día ---------- */
+@media (min-width: 1000px) {
+  html body[data-tab=inicio] #lista { display: grid; grid-template-columns: minmax(320px, 400px) minmax(0, 1fr); gap: 28px; align-items: start; }
+  html body[data-tab=inicio] .ini-izq { position: sticky; top: 96px; }
+  html body[data-tab=inicio] .ini-der > .titulo-sec:first-child { margin-top: 8px; }
+  html body[data-tab=inicio] .ini-izq .semana-cab { gap: 4px; }
+  html body[data-tab=inicio] .ini-izq .semana .dia { min-width: 0; }
+}
+
+/* ---------- Alabanzas: lista a la izquierda, la alabanza abierta a la derecha ---------- */
+@media (min-width: 1000px) {
+  html body.dividido main { display: grid; grid-template-columns: minmax(320px, 400px) minmax(0, 1fr); gap: 24px; align-items: start; }
+  html body.dividido #lista { display: block; }
+  html body.dividido #lista > .tarjeta.cancion { margin: 0 0 8px; }
+  html body.dividido #pantallaVer { position: sticky; top: 92px; max-height: calc(100vh - 200px); overflow-y: auto; overscroll-behavior: contain;
+    padding: 4px 6px 24px; border-radius: 22px; animation: tbEntra .25s ease-out; }
+  html body.dividido #pantallaVer .ver-cab h2 { font-size: 28px; }
+  html body.dividido #lista .tarjeta.cancion.abierta { border-color: #8b5cf6; box-shadow: 0 0 0 2px rgba(139, 92, 246, .45), 0 8px 22px rgba(91, 63, 212, .25); }
+  html body.dividido .flotante { right: auto; left: max(28px, calc((100vw - 1120px) / 2 + 28px)); }
+}
+@keyframes tbEntra { from { opacity: 0; transform: translateX(12px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { html body.dividido #pantallaVer { animation: none; } }
+
+/* ---------- ventanas un poco más anchas ---------- */
+html body .modal .hoja { max-width: 620px; }

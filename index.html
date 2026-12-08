@@ -288,6 +288,8 @@
   .franja-nube button { flex: none; background: #fff; color: #8c1d20; border: 1px solid #e5484d; }
   .porsubir { display: inline-block; margin-left: 4px; padding: 1px 8px; border-radius: 99px; background: #fff1cc; color: #7a5200; font-size: 11.5px; font-weight: 700; white-space: nowrap; }
 </style>
+<!-- solo tableta y PC: los teléfonos no lo cargan -->
+<link rel="stylesheet" href="tableta.css?v=22" media="(min-width: 760px)">
 </head>
 <body>
 
@@ -785,15 +787,23 @@ const numerar = l => { let n = 0; return new Map(l.filter(x => x.es === 'turno')
 const esMioItem = x => x.es === 'turno' ? esMio(x.cantante) : esMio(x.responsable);
 const sirveEn = cu => items(cu.id).some(esMioItem) || participacionesDe(prog, cu.id).some(x => esMio(x.nombre));
 
+// tableta horizontal: la lista de Alabanzas a la izquierda y la alabanza abierta a la derecha
+const anchoTableta = matchMedia('(min-width: 1000px)');
+const dividir = p => p === 'ver' && tab === 'canciones' && anchoTableta.matches;
 function mostrar(p) {
   pantalla = p;
-  for (const s of ['Lista', 'Ver', 'Editor', 'Partitura']) $('pantalla' + s).classList.toggle('oculto', s.toLowerCase() !== p);
-  $('btnAtras').classList.toggle('oculto', p === 'lista');
-  $('logo').classList.toggle('oculto', p !== 'lista');
-  $('nav').classList.toggle('oculto', p !== 'lista');
-  $('tituloBarra').textContent = p === 'lista' ? 'Alabanzas MMM' : p === 'ver' ? 'Alabanza' : p === 'partitura' ? '🎼 Partitura' : (actual ? 'Editar alabanza' : 'Nueva alabanza');
-  window.scrollTo(0, 0);
+  const div = dividir(p);
+  document.body.classList.toggle('dividido', div);
+  for (const s of ['Lista', 'Ver', 'Editor', 'Partitura']) $('pantalla' + s).classList.toggle('oculto', s.toLowerCase() !== p && !(div && s === 'Lista'));
+  $('btnAtras').classList.toggle('oculto', p === 'lista' || div);
+  $('logo').classList.toggle('oculto', p !== 'lista' && !div);
+  $('nav').classList.toggle('oculto', p !== 'lista' && !div);
+  if (div) document.querySelectorAll('#lista .tarjeta.cancion').forEach(e => e.classList.toggle('abierta', !!actual && e.dataset.id === actual.id));
+  $('tituloBarra').textContent = p === 'lista' || div ? 'Alabanzas MMM' : p === 'ver' ? 'Alabanza' : p === 'partitura' ? '🎼 Partitura' : (actual ? 'Editar alabanza' : 'Nueva alabanza');
+  if (!div) window.scrollTo(0, 0);
 }
+// al girar la tableta: se junta o se separa la vista
+anchoTableta.addEventListener('change', () => { if (pantalla === 'ver') mostrar('ver'); });
 $('btnAtras').onclick = () => {
   if (pantalla === 'partitura') return salirDePartitura();
   if (pantalla === 'editor' && actual) return abrir(actual.id);
@@ -1003,7 +1013,8 @@ function pintarInicio(cont) {
       const f = fechaDe(d);
       return `<div class="dia ${d === diaSel ? 'sel' : ''} ${d === hoy ? 'hoy' : ''}" data-dia="${d}"><small>${f.toLocaleDateString('es', { weekday: 'short' }).replace('.', '').slice(0, 3)}</small><b>${f.getDate()}</b><div class="pt ${conCulto.has(d) ? 'si' : ''}"></div></div>`;
     }).join('')}</div><button class="flecha" data-semana="7">›</button></div>`;
-  // lo del día elegido
+  // lo del día elegido (en tableta va en la columna derecha)
+  const izq = h; h = '';
   const delDia = o.proximos.concat(o.pasados).filter(cu => cu.fecha === diaSel);
   const conAc = modoHoy === 'acordes';
   h += `<div class="titulo-sec"><h3>${escaparHTML(fechaBonita(diaSel))}</h3></div>`;
@@ -1022,7 +1033,7 @@ function pintarInicio(cont) {
     h += `<div class="tarjeta vacio">No hay culto este día.<br><br><button class="prim" data-crear-dia="${diaSel}">＋ Crear culto este día</button>
       ${sig ? `<br><br><a href="#" data-ir-dia="${sig.fecha}">Ver el próximo: ${escaparHTML(fechaBonita(sig.fecha, true))} · ${escaparHTML(sig.nombre)}</a>` : ''}</div>`;
   }
-  cont.innerHTML = h;
+  cont.innerHTML = `<div class="ini-izq">${izq}</div><div class="ini-der">${h}</div>`;
 }
 
 // ---------- EQUIPO ----------
@@ -1109,6 +1120,7 @@ function pintarCultos(cont) {
 
 function pintarLista() {
   const cont = $('lista');
+  document.body.dataset.tab = tab;
   const conBuscador = tab === 'canciones' || tab === 'partituras' || (tab === 'equipo' && equipoModo === 'hermanos' && !hermanoSel);
   $('cajaBuscar').classList.toggle('oculto', !conBuscador);
   $('buscar').placeholder = tab === 'equipo' ? 'Buscar hermano por nombre…' : tab === 'partituras' ? 'Buscar alabanza para ponerle partitura…' : 'Buscar alabanza, hermano o letra…';
@@ -2070,7 +2082,7 @@ function repintar() {
   if (!$('modalTurno').classList.contains('oculto')) pintarModalTurno();
   // no se repinta detrás de una ventana abierta (para no perder lo que se está haciendo)
   if (pantalla === 'lista' && !hayModalAbierto()) pintarLista();
-  if (pantalla === 'ver' && actual) { actual = cancionDe(actual.id) || actual; pintarVer(); }
+  if (pantalla === 'ver' && actual) { actual = cancionDe(actual.id) || actual; pintarVer(); if (document.body.classList.contains('dividido') && !hayModalAbierto()) { pintarLista(); mostrar('ver'); } }
   if (pantalla === 'partitura' && pa) pintarInst();
 }
 async function cargar() {
