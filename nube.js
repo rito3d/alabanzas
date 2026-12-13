@@ -263,7 +263,7 @@ function programaVisible() {
   const cultos = [], turnos = [], participaciones = [], bloques = [], plantillas = [];
   for (const [id, d] of progDocs) {
     if (d.borrada) continue;
-    if (id.startsWith('c_')) cultos.push({ id, fecha: d.fecha || '', nombre: d.nombre || 'Culto', primero: d.primero === 'coros' ? 'coros' : 'adoracion', actualizada: d.actualizada || '' });
+    if (id.startsWith('c_')) cultos.push({ id, fecha: d.fecha || '', nombre: d.nombre || 'Culto', primero: d.primero === 'coros' ? 'coros' : 'adoracion', partes: Array.isArray(d.partes) ? d.partes.map(x => String(x == null ? '' : x)) : null, actualizada: d.actualizada || '' });
     else if (id.startsWith('t_')) turnos.push({ id, cultoId: d.cultoId, cancionId: d.cancionId, cantante: d.cantante || '', tono: d.tono || '', tipo: d.tipo || '', orden: Number(d.orden) || 0, actualizada: d.actualizada || '' });
     // bloques del culto que no son alabanzas: oración, ofrenda, predicación, versículo…
     else if (id.startsWith('b_')) bloques.push({ id, cultoId: d.cultoId, clase: d.clase || 'otro', titulo: d.titulo || '', responsable: d.responsable || '', nota: d.nota || '', ref: d.ref || '', texto: d.texto || '', tipo: d.tipo || '', orden: Number(d.orden) || 0, actualizada: d.actualizada || '' });
@@ -313,6 +313,12 @@ function guardarCulto(lista) {
   return { ...estado };
 }
 
+// parte del culto: 'adoracion', 'coros', '' o el nombre de otra parte (Ofrendas, Especiales, Santa Cena…)
+function parteLimpia(k) {
+  const t = String(k == null ? '' : k).replace(/[\u0000-\u001f]/g, '').trim().slice(0, 30);
+  const n = t.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+  return n === 'adoracion' ? 'adoracion' : n === 'coros' ? 'coros' : t;
+}
 const nuevoId = pref => pref + doc(colEstado).id.slice(0, 12);
 function guardarProg(id, datos) {
   const d = { ...datos, actualizada: new Date().toISOString() };
@@ -326,13 +332,23 @@ window.API = {
   async programa() { await primeraCarga; return programaVisible(); },
   async guardarCulto(c) {
     if (!/^\d{4}-\d{2}-\d{2}$/.test(String(c.fecha || ''))) throw new Error('Elige la fecha del culto');
-    return guardarProg(c.id || nuevoId('c_'), { fecha: c.fecha, nombre: String(c.nombre || 'Culto de alabanza').trim().slice(0, 80) || 'Culto de alabanza', primero: c.primero === 'coros' ? 'coros' : 'adoracion', borrada: false });
+    const antes = c.id && progDocs.get(c.id);
+    let primero = c.primero === 'coros' ? 'coros' : 'adoracion';
+    // v23: orden de las partes del culto (Adoración, Coros, Ofrendas…), igual que en MMM LED
+    let partes = Array.isArray(c.partes) ? c.partes : antes && Array.isArray(antes.partes) ? antes.partes.slice() : null;
+    if (partes) {
+      partes = partes.map(parteLimpia).filter((x, i, a) => a.indexOf(x) === i).slice(0, 20);
+      const ia = partes.indexOf('adoracion'), ic = partes.indexOf('coros');
+      if (Array.isArray(c.partes)) { if (ia >= 0 || ic >= 0) primero = ic >= 0 && (ia < 0 || ic < ia) ? 'coros' : 'adoracion'; }
+      else if (ia >= 0 && ic >= 0 && (primero === 'coros') !== (ic < ia)) { partes[ia] = 'coros'; partes[ic] = 'adoracion'; } // cambiaron «qué va primero»
+    }
+    return guardarProg(c.id || nuevoId('c_'), { fecha: c.fecha, nombre: String(c.nombre || 'Culto de alabanza').trim().slice(0, 80) || 'Culto de alabanza', primero, ...(partes ? { partes } : {}), borrada: false });
   },
-  async borrarCulto(id) { const d = progDocs.get(id); if (d) guardarProg(id, { fecha: d.fecha, nombre: d.nombre, primero: d.primero || 'adoracion', borrada: true }); return { ok: true }; },
+  async borrarCulto(id) { const d = progDocs.get(id); if (d) guardarProg(id, { fecha: d.fecha, nombre: d.nombre, primero: d.primero || 'adoracion', ...(Array.isArray(d.partes) ? { partes: d.partes } : {}), borrada: true }); return { ok: true }; },
   async guardarTurno(t) {
     const antes = t.id && progDocs.get(t.id);
     const orden = t.orden !== undefined && t.orden !== null && t.orden !== '' ? Math.round(+t.orden) : (antes ? antes.orden : Date.now());
-    return guardarProg(t.id || nuevoId('t_'), { cultoId: t.cultoId, cancionId: t.cancionId, cantante: String(t.cantante || '').trim().slice(0, 80), tono: String(t.tono || '').trim().slice(0, 12), tipo: ['adoracion', 'coros'].includes(t.tipo) ? t.tipo : (antes ? antes.tipo || '' : ''), orden, borrada: false });
+    return guardarProg(t.id || nuevoId('t_'), { cultoId: t.cultoId, cancionId: t.cancionId, cantante: String(t.cantante || '').trim().slice(0, 80), tono: String(t.tono || '').trim().slice(0, 12), tipo: t.tipo !== undefined && t.tipo !== null ? parteLimpia(t.tipo) : (antes ? antes.tipo || '' : ''), orden, borrada: false });
   },
   async borrarTurno(id) { const d = progDocs.get(id); if (d) guardarProg(id, { cultoId: d.cultoId, cancionId: d.cancionId, cantante: d.cantante || '', tono: d.tono || '', tipo: d.tipo || '', orden: d.orden || 0, borrada: true }); return { ok: true }; },
   async guardarParticipacion(x) {
@@ -348,13 +364,13 @@ window.API = {
     if (!titulo) throw new Error('Escribe el nombre del bloque');
     return guardarProg(b.id || nuevoId('b_'), { cultoId: b.cultoId, clase: String(b.clase || 'otro').slice(0, 20), titulo, responsable: String(b.responsable || '').trim().slice(0, 80),
       nota: String(b.nota || '').trim().slice(0, 300), ref: String(b.ref || '').trim().slice(0, 80), texto: String(b.texto || '').slice(0, 6000),
-      tipo: ['adoracion', 'coros'].includes(b.tipo) ? b.tipo : '', orden, borrada: false });
+      tipo: parteLimpia(b.tipo), orden, borrada: false });
   },
   async borrarBloque(id) { const d = progDocs.get(id); if (d) guardarProg(id, { ...d, borrada: true }); return { ok: true }; },
   async guardarPlantilla(p) {
     const nombre = String(p.nombre || '').trim().slice(0, 60);
     if (!nombre) throw new Error('Ponle un nombre a la plantilla');
-    const bloques = (p.bloques || []).slice(0, 30).map(b => ({ clase: String(b.clase || 'otro').slice(0, 20), titulo: String(b.titulo || '').slice(0, 120), responsable: String(b.responsable || '').slice(0, 80), nota: String(b.nota || '').slice(0, 300), tipo: ['adoracion', 'coros'].includes(b.tipo) ? b.tipo : '' }));
+    const bloques = (p.bloques || []).slice(0, 30).map(b => ({ clase: String(b.clase || 'otro').slice(0, 20), titulo: String(b.titulo || '').slice(0, 120), responsable: String(b.responsable || '').slice(0, 80), nota: String(b.nota || '').slice(0, 300), tipo: parteLimpia(b.tipo) }));
     const equipo = (p.equipo || []).slice(0, 40).map(x => ({ nombre: String(x.nombre || '').slice(0, 80), rol: String(x.rol || '').slice(0, 40) }));
     return guardarProg(p.id || nuevoId('pl_'), { nombre, cultoNombre: String(p.cultoNombre || '').trim().slice(0, 80), primero: p.primero === 'coros' ? 'coros' : 'adoracion', bloques, equipo, borrada: false });
   },

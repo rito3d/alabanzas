@@ -184,6 +184,15 @@
   .parte { padding: 8px 14px 6px; border-top: 1px solid var(--borde); font-size: 12px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--acento2); background: rgba(47,95,179,.06); }
   .parte.coros { color: #b46c00; background: rgba(224,138,53,.09); }
   .parte.sin { color: var(--tenue); background: none; }
+  /* v23: Ofrendas, Especiales y partes propias, con su color (como en MMM LED) */
+  .parte.otra, .hoy-parte.otra { color: var(--pc); }
+  .parte.otra { background: color-mix(in srgb, var(--pc) 11%, transparent); }
+  .parte { display: flex; align-items: center; gap: 6px; }
+  .parte .mini { margin-left: auto; padding: 2px 9px; }
+  .parte .mini + .mini { margin-left: 0; }
+  .otra-parte { display: flex; gap: 6px; margin-top: 8px; }
+  .otra-parte input { flex: 1; min-width: 0; }
+  .tipos button i { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 6px; vertical-align: 1px; }
   .parte span { font-weight: 400; color: var(--tenue); margin-left: 4px; }
   .turno.ordenando { cursor: default; }
   .ayuda-orden { padding: 8px 14px; font-size: 13px; color: var(--tenue); border-top: 1px solid var(--borde); }
@@ -464,7 +473,8 @@ Santo, santo…"></textarea>
     <div class="elegir-nombre" data-para="mtCantante"></div>
     <div class="tenue" id="mtTonoAyuda" style="font-size:12px;margin-top:4px"></div>
     <label>¿En qué parte del culto va?</label>
-    <div class="tipos" id="mtTipos"><button data-tipo="adoracion">🙏 Adoración</button><button data-tipo="coros">🎉 Coros</button></div>
+    <div class="tipos" id="mtTipos"></div>
+    <div class="otra-parte"><input id="mtOtra" maxlength="30" placeholder="Otra parte: Santa Cena, Niños…"><button type="button" class="mini" id="mtOtraBtn" title="Usar esta parte">＋</button></div>
     <div class="acciones">
       <button id="mtCancelar">Cancelar</button>
       <button class="prim" id="mtGuardar">✔ Agregar</button>
@@ -515,7 +525,8 @@ Santo, santo…"></textarea>
     <label>Nota (opcional)</label>
     <input id="mbNota" placeholder="Ej: 5 minutos, música suave de fondo" autocomplete="off">
     <label>¿En qué parte del culto va?</label>
-    <div class="tipos" id="mbTipos"><button data-tipo="adoracion">🙏 Adoración</button><button data-tipo="coros">🎉 Coros</button><button data-tipo="">📌 Al final</button></div>
+    <div class="tipos" id="mbTipos"></div>
+    <div class="otra-parte"><input id="mbOtra" maxlength="30" placeholder="Otra parte: Santa Cena, Niños…"><button type="button" class="mini" id="mbOtraBtn" title="Usar esta parte">＋</button></div>
     <div id="mbCajaCulto">
       <label>¿En qué culto?</label>
       <div id="mbCultos"></div>
@@ -610,10 +621,10 @@ Santo, santo…"></textarea>
 </div>
 
 <script src="config.js?v=13"></script>
-<script src="comun.js?v=13"></script>
+<script src="comun.js?v=23"></script>
 <script src="biblia.js?v=13"></script>
 <script type="module">
-import './nube.js?v=20';
+import './nube.js?v=23';
 
 let canciones = [], estado = {}, prog = { cultos: [], turnos: [], participaciones: [], bloques: [], plantillas: [] };
 let tab = 'inicio', equipoModo = 'hermanos', verPasados = false;
@@ -882,7 +893,8 @@ function tarjetaCulto(cu, soloMios) {
   if (soloMios) l = l.filter(esMioItem);
   const esHoy = cu.fecha === hoyISO(), ordenar = ordenando === cu.id && !soloMios;
   const nAlab = numero.size;
-  const fila = (x, pos, total) => {
+  const fila = x => {
+    const pos = l.indexOf(x), total = l.length;
     const flechas = `<button class="mini" data-mover="${x.id}" data-dir="-1" ${pos === 0 ? 'disabled style="opacity:.3"' : ''}>▲</button><button class="mini" data-mover="${x.id}" data-dir="1" ${pos === total - 1 ? 'disabled style="opacity:.3"' : ''}>▼</button>`;
     if (x.es === 'bloque') {
       const k = claseDe(x);
@@ -902,15 +914,17 @@ function tarjetaCulto(cu, soloMios) {
       ${botones}
     </div>`;
   };
-  const cuerpo = l.length ? partesDe(l).map(p => `<div class="parte ${p.tipo || 'sin'}">${nombreTipo(p.tipo)} <span>${p.turnos.length}</span></div>` +
-      p.turnos.map((x, k) => fila(x, k, p.turnos.length)).join('')).join('')
+  const grupos = partesDe(l);
+  const cuerpo = l.length ? grupos.map((p, gi) => `<div class="parte ${claseParte(p.tipo)}" style="--pc:${colorParte(p.tipo)}">${escaparHTML(nombreTipo(p.tipo))} <span>${p.turnos.length}</span>${ordenar && grupos.length > 1
+        ? `<button class="mini" data-mover-parte="${cu.id}" data-g="${gi}" data-dir="-1" title="Subir toda esta parte" ${gi ? '' : 'disabled style="opacity:.3"'}>▲</button><button class="mini" data-mover-parte="${cu.id}" data-g="${gi}" data-dir="1" title="Bajar toda esta parte" ${gi < grupos.length - 1 ? '' : 'disabled style="opacity:.3"'}>▼</button>` : ''}</div>` +
+      p.turnos.map(fila).join('')).join('')
     : `<div class="turno tenue" style="cursor:default">Todavía no hay nada en este culto.</div>`;
   return `<div class="tarjeta culto ${esHoy ? 'hoy' : ''}">
     <div class="culto-cab">
       <div class="f"><b>${escaparHTML(fechaBonita(cu.fecha))}</b><small>${escaparHTML(cu.nombre)} · ${nAlab} alabanza(s)</small></div>
       ${soloMios ? '' : `${l.length > 1 ? `<button class="mini ${ordenar ? 'prim' : ''}" data-ordenar="${cu.id}" title="Cambiar el orden">${ordenar ? '✔ Listo' : '↕ Ordenar'}</button>` : ''}<button class="mini" data-editar-culto="${cu.id}" title="Cambiar fecha, nombre, qué va primero o guardarlo como plantilla">✏️</button>`}
     </div>
-    ${ordenar ? `<div class="ayuda-orden">Usa ▲▼ para cambiar el orden dentro de cada parte. Para pasar algo a otra parte, toca «✔ Listo» y luego ✏️.</div>` : ''}
+    ${ordenar ? `<div class="ayuda-orden">Usa ▲▼ para cambiar el orden. En el borde de una parte, ▲▼ la pasa a la parte de al lado. Con ▲▼ de la franja de color mueves toda la parte. Se ve igual en la PC de la iglesia.</div>` : ''}
     ${cuerpo}
     ${ordenar ? '' : equipoHTML(cu, soloMios)}
     ${soloMios || ordenar ? '' : `<div class="culto-pie"><button data-agregar-a="${cu.id}">＋ Alabanza</button><button data-agregar-bloque="${cu.id}">＋ Bloque</button><button data-agregar-hermano="${cu.id}">＋ Hermano</button></div>`}
@@ -955,7 +969,7 @@ function bloqueHoy(cu, conAc) {
   </div>`;
   if (!l.length) return h + '<div class="tarjeta tenue" style="margin-bottom:14px">Todavía no hay nada en este culto.</div>';
   for (const p of partesDe(l)) {
-    h += `<div class="hoy-parte ${p.tipo || ''}">${nombreTipo(p.tipo)}</div>`;
+    h += `<div class="hoy-parte ${claseParte(p.tipo)}" style="--pc:${colorParte(p.tipo)}">${escaparHTML(nombreTipo(p.tipo))}</div>`;
     for (const x of p.turnos) {
       if (x.es === 'bloque') {
         const k = claseDe(x);
@@ -1297,6 +1311,16 @@ $('lista').onclick = async e => {
   if (b && b.dataset.agregarBloque) return abrirModalBloque({ cultoId: b.dataset.agregarBloque });
   if (b && b.dataset.editarCulto) return abrirModalCulto(prog.cultos.find(c => c.id === b.dataset.editarCulto));
   if (b && b.dataset.ordenar) { ordenando = ordenando === b.dataset.ordenar ? null : b.dataset.ordenar; return pintarLista(); }
+  if (b && b.dataset.moverParte) {
+    const cu = prog.cultos.find(c => c.id === b.dataset.moverParte); if (!cu) return;
+    const presentes = partesDe(items(cu.id)).map(p => p.tipo).filter((x, i, a) => a.indexOf(x) === i);
+    const i = +b.dataset.g, j = i + +b.dataset.dir;
+    if (j < 0 || j >= presentes.length) return;
+    [presentes[i], presentes[j]] = [presentes[j], presentes[i]];
+    const partes = presentes.concat(ordenPartes(cu, []).filter(x => !presentes.includes(x)));
+    try { await API.guardarCulto({ ...cu, partes }); prog = await API.programa(); pintarLista(); } catch (e2) { aviso(e2.message, true); }
+    return;
+  }
   if (b && b.dataset.mover) {
     const todo = prog.turnos.concat(prog.bloques || []);
     const x = todo.find(y => y.id === b.dataset.mover); if (!x) return;
@@ -1686,8 +1710,25 @@ function tipoSugerido(cancionId) {
   const c = cancionDe(cancionId); // en los cultos las partes siguen siendo Adoración y Coros
   return c && (c.tipo === 'adoracion' || c.tipo === 'coros') ? c.tipo : tipoDeCultos(cancionId);
 }
-function pintarTipos() { $('mtTipos').querySelectorAll('button').forEach(b => b.classList.toggle('sel', b.dataset.tipo === mt.tipo)); }
+// v23: partes que se pueden elegir: las de ese culto, las fijas y las propias que ya se usaron en otros cultos
+let partesNuevas = [];
+function partesDisponibles(cultoId, actual) {
+  const cu = prog.cultos.find(c => c.id === cultoId);
+  const usadas = (prog.turnos || []).concat(prog.bloques || []).map(x => x.tipo || '');
+  return ordenPartes(cu, PARTES_FIJAS.concat(usadas, partesNuevas, actual ? [actual] : [])).filter(x => x);
+}
+const botonesPartes = (cultoId, sel, conFinal) => partesDisponibles(cultoId, sel).map(k =>
+  `<button type="button" data-tipo="${escaparHTML(k)}" class="${k === sel ? 'sel' : ''}"><i style="background:${colorParte(k)}"></i>${escaparHTML(nombreTipo(k).replace(/^\S+\s/, ''))}</button>`).join('') +
+  (conFinal ? `<button type="button" data-tipo="" class="${sel === '' ? 'sel' : ''}">📌 Al final</button>` : '');
+function pintarTipos() { $('mtTipos').innerHTML = botonesPartes(mt.cultoId, mt.tipo, false); }
 $('mtTipos').onclick = e => { const b = e.target.closest('[data-tipo]'); if (b) { mt.tipo = b.dataset.tipo; pintarTipos(); } };
+function otraParte(input, alElegir) {
+  const k = limpiarParte($(input).value); if (!k) return $(input).focus();
+  if (!partesNuevas.includes(k)) partesNuevas.push(k);
+  $(input).value = ''; alElegir(k);
+}
+$('mtOtraBtn').onclick = () => otraParte('mtOtra', k => { mt.tipo = k; pintarTipos(); });
+$('mtOtra').onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); $('mtOtraBtn').click(); } };
 // el tono se propone solo: el que ese hermano usó antes con esa alabanza, o el original
 function sugerirTono() {
   const c = cancionDe(mt.cancionId);
@@ -1709,13 +1750,13 @@ function pintarModalTurno() {
 }
 $('mtBuscar').oninput = pintarModalTurno;
 $('elegirCancionLista').onclick = e => { const o = e.target.closest('[data-c]'); if (!o) return; mt.cancionId = o.dataset.c; if (!mt.tipo) { mt.tipo = tipoSugerido(mt.cancionId); pintarTipos(); } const c = cancionDe(mt.cancionId); if (c && c.cantante && !$('mtCantante').value) $('mtCantante').value = c.cantante; sugerirTono(); pintarModalTurno(); };
-$('mtCultos').onclick = e => { const o = e.target.closest('[data-cu]'); if (!o) return; mt.cultoId = o.dataset.cu; pintarModalTurno(); };
+$('mtCultos').onclick = e => { const o = e.target.closest('[data-cu]'); if (!o) return; mt.cultoId = o.dataset.cu; pintarModalTurno(); pintarTipos(); };
 $('mtCancelar').onclick = () => $('modalTurno').classList.add('oculto');
 $('modalTurno').onclick = e => { if (e.target.id === 'modalTurno') $('modalTurno').classList.add('oculto'); };
 $('mtGuardar').onclick = async () => {
   if (!mt.cancionId) return aviso('Elige la alabanza', true);
   if (!mt.cultoId) return aviso('Elige el culto', true);
-  if (!mt.tipo) return aviso('Elige si va en Adoración o en Coros', true);
+  if (!mt.tipo) return aviso('Elige en qué parte del culto va', true);
   const cantante = formatearNombre($('mtCantante').value), tono = $('mtTono').value.trim();
   // la misma alabanza puede ir 2 veces en un culto si la cantan hermanos distintos
   const ya = mt.turno || prog.turnos.find(t => t.cultoId === mt.cultoId && t.cancionId === mt.cancionId && mismoNombre(t.cantante, cantante));
@@ -1725,7 +1766,7 @@ $('mtGuardar').onclick = async () => {
     await API.guardarTurno(ya ? { ...ya, cantante, tono, tipo: mt.tipo, orden: alFinal } : { cultoId: mt.cultoId, cancionId: mt.cancionId, cantante, tono, tipo: mt.tipo });
     if (cantante && !miNombre) { miNombre = cantante; guardarLocal('miNombre', miNombre); }
     const cc = cancionDe(mt.cancionId);
-    if (cc && !cc.tipo) { await API.guardarCancion({ ...cc, tipo: mt.tipo }); canciones = await API.canciones(); }
+    if (cc && !cc.tipo && (mt.tipo === 'adoracion' || mt.tipo === 'coros')) { await API.guardarCancion({ ...cc, tipo: mt.tipo }); canciones = await API.canciones(); }
     prog = await API.programa();
     $('modalTurno').classList.add('oculto');
     aviso(ya ? 'Actualizado ✔' : 'Agregada al culto ✔');
@@ -1758,7 +1799,7 @@ function abrirModalBloque(o) {
 }
 function pintarModalBloque() {
   $('mbClases').querySelectorAll('button').forEach(x => x.classList.toggle('sel', x.dataset.clase === mb.clase));
-  $('mbTipos').querySelectorAll('button').forEach(x => x.classList.toggle('sel', x.dataset.tipo === mb.tipo));
+  $('mbTipos').innerHTML = botonesPartes(mb.cultoId, mb.tipo, true);
   $('mbCajaVers').classList.toggle('oculto', mb.clase !== 'versiculo');
   $('mbCultos').innerHTML = opcionesCultos(mb.cultoId);
 }
@@ -1771,6 +1812,8 @@ $('mbClases').onclick = e => {
   pintarModalBloque();
 };
 $('mbTipos').onclick = e => { const b = e.target.closest('[data-tipo]'); if (b) { mb.tipo = b.dataset.tipo; pintarModalBloque(); } };
+$('mbOtraBtn').onclick = () => otraParte('mbOtra', k => { mb.tipo = k; pintarModalBloque(); });
+$('mbOtra').onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); $('mbOtraBtn').click(); } };
 $('mbCultos').onclick = e => { const o = e.target.closest('[data-cu]'); if (o) { mb.cultoId = o.dataset.cu; pintarModalBloque(); } };
 let mbEspera;
 $('mbCita').oninput = () => {

@@ -86,16 +86,44 @@ function cultoDeHoy(prog) { const o = cultosOrdenados(prog); return o.proximos[0
 // Cada culto se divide en Adoración y Coros. "primero" dice qué parte va antes; las que no tienen parte van al final.
 const TIPOS = { adoracion: { nombre: 'Adoración', icono: '🙏' }, coros: { nombre: 'Coros', icono: '🎉' } };
 function ordenTipos(cu) { return cu && cu.primero === 'coros' ? ['coros', 'adoracion', ''] : ['adoracion', 'coros', '']; }
+// v23: además de Adoración y Coros, el culto puede tener Ofrendas, Especiales o una parte propia (como en MMM LED).
+// El "tipo" de lo que va en el culto es 'adoracion', 'coros', '' (al final) o el nombre de la parte; el culto guarda en "partes" su orden.
+const PARTES_FIJAS = ['adoracion', 'coros', 'Ofrendas', 'Especiales'];
+const PARTE_ICONO = { Ofrendas: '💝', Especiales: '⭐' };
+const PARTE_COLOR = { adoracion: '#a78bfa', coros: '#38bdf8', Ofrendas: '#f5b942', Especiales: '#f472b6' };
+const PARTE_OTROS = ['#34d399', '#fb7185', '#60a5fa', '#facc15', '#c084fc', '#2dd4bf'];
+function colorParte(k) {
+  if (PARTE_COLOR[k]) return PARTE_COLOR[k];
+  let h = 0; for (const ch of String(k)) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+  return k ? PARTE_OTROS[h % PARTE_OTROS.length] : '#888';
+}
+function limpiarParte(k) {
+  const t = String(k == null ? '' : k).replace(/[\u0000-\u001f]/g, '').trim().slice(0, 30);
+  const n = normalizar(t);
+  return n === 'adoracion' ? 'adoracion' : n === 'coros' ? 'coros' : t;
+}
+// orden de las partes de un culto (con las que aparecen en "tipos" al final, y '' siempre presente)
+function ordenPartes(cu, tipos) {
+  const l = (cu && Array.isArray(cu.partes) && cu.partes.length ? cu.partes : ordenTipos(cu).slice(0, 2))
+    .map(x => String(x == null ? '' : x)).filter((x, i, a) => a.indexOf(x) === i);
+  for (const t of tipos || []) if (t && !l.includes(t)) l.push(t);
+  if (!l.includes('')) l.push('');
+  return l;
+}
+function rangoPartes(cu, lista) { const o = ordenPartes(cu, lista.map(t => t.tipo || '')); return t => o.indexOf(t.tipo || ''); }
 function turnosDe(prog, cultoId) {
   const cu = ((prog && prog.cultos) || []).find(c => c.id === cultoId);
-  const rango = ordenTipos(cu), r = t => { const i = rango.indexOf(t.tipo || ''); return i < 0 ? 2 : i; };
-  return ((prog && prog.turnos) || []).filter(t => t.cultoId === cultoId).sort((a, b) => r(a) - r(b) || a.orden - b.orden);
+  const ts = ((prog && prog.turnos) || []).filter(t => t.cultoId === cultoId), r = rangoPartes(cu, ts);
+  return ts.sort((a, b) => r(a) - r(b) || a.orden - b.orden);
 }
-// mover una alabanza arriba/abajo dentro de su parte (Adoración o Coros). Devuelve los turnos con su nuevo "orden".
+// mover algo del culto arriba/abajo. En el borde de una parte pasa a la parte de al lado (como en MMM LED).
+// Devuelve los elementos con su nuevo "orden" (y "tipo").
 function moverTurno(lista, turnoId, dir) {
   const i = lista.findIndex(t => t.id === turnoId), j = i + dir;
-  if (i < 0 || j < 0 || j >= lista.length || (lista[j].tipo || '') !== (lista[i].tipo || '')) return [];
-  const nueva = lista.slice(); [nueva[i], nueva[j]] = [nueva[j], nueva[i]];
+  if (i < 0 || j < 0 || j >= lista.length) return [];
+  const nueva = lista.slice();
+  if ((lista[j].tipo || '') !== (lista[i].tipo || '')) nueva[i] = { ...nueva[i], tipo: lista[j].tipo || '' };
+  else [nueva[i], nueva[j]] = [nueva[j], nueva[i]];
   const base = Date.now();
   return nueva.map((t, k) => ({ ...t, orden: base + k }));
 }
@@ -105,7 +133,9 @@ function partesDe(lista) {
   for (const t of lista) { const k = t.tipo || ''; if (!partes.length || partes[partes.length - 1].tipo !== k) partes.push({ tipo: k, turnos: [] }); partes[partes.length - 1].turnos.push(t); }
   return partes;
 }
-const nombreTipo = k => k && TIPOS[k] ? TIPOS[k].icono + ' ' + TIPOS[k].nombre : '📌 Al final';
+const nombreTipo = k => k && TIPOS[k] ? TIPOS[k].icono + ' ' + TIPOS[k].nombre : k ? (PARTE_ICONO[k] || '🏷️') + ' ' + k : '📌 Al final';
+// clase y color para el encabezado de una parte
+const claseParte = k => TIPOS[k] ? k : k ? 'otra' : 'sin';
 
 // ---------- Bloques del culto (lo que no es alabanza) ----------
 const CLASES = {
@@ -119,10 +149,10 @@ const claseDe = b => CLASES[b && b.clase] || CLASES.otro;
 // alabanzas y bloques juntos, en el orden del culto. Cada elemento lleva "es": 'turno' o 'bloque'
 function itemsDe(prog, cultoId, hayCancion) {
   const cu = ((prog && prog.cultos) || []).find(c => c.id === cultoId);
-  const rango = ordenTipos(cu), r = t => { const i = rango.indexOf(t.tipo || ''); return i < 0 ? 2 : i; };
   const ts = ((prog && prog.turnos) || []).filter(t => t.cultoId === cultoId && (!hayCancion || hayCancion(t.cancionId))).map(t => ({ ...t, es: 'turno' }));
   const bs = ((prog && prog.bloques) || []).filter(b => b.cultoId === cultoId).map(b => ({ ...b, es: 'bloque' }));
-  return ts.concat(bs).sort((a, b) => r(a) - r(b) || a.orden - b.orden);
+  const todo = ts.concat(bs), r = rangoPartes(cu, todo);
+  return todo.sort((a, b) => r(a) - r(b) || a.orden - b.orden);
 }
 
 // Conexión en vivo con reconexión automática
