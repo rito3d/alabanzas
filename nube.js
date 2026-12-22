@@ -6,7 +6,7 @@ import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.12.2/fireba
 import { getAuth, signInAnonymously, onAuthStateChanged, signInWithEmailAndPassword, linkWithCredential, EmailAuthProvider, updateProfile, signOut } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js';
 import {
   initializeFirestore, persistentLocalCache, persistentMultipleTabManager,
-  collection, doc, onSnapshot, setDoc, getDoc, getDocs, query, where, serverTimestamp
+  collection, doc, onSnapshot, setDoc, getDoc, getDocs, getDocsFromServer, query, where, serverTimestamp
 } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
 
 const local = {
@@ -403,6 +403,9 @@ window.API = {
     if (!antes) return { ok: false };
     const { sello, id: _id, ...resto } = antes;
     setDoc(doc(colCanciones, id), { ...resto, borrada: true, actualizada: new Date().toISOString(), sello: serverTimestamp() }).catch(fallo);
+    // desaparece al instante, igual que al guardar
+    todas.set(id, { ...antes, borrada: true });
+    canciones = [...todas.values()].filter(x => !x.borrada).map(({ sello, borrada, ...x }) => x);
     if (estado.listaCulto.includes(id)) guardarCulto(estado.listaCulto.filter(x => x !== id));
     return { ok: true };
   },
@@ -448,6 +451,30 @@ window.API = {
     if (t) { t.fotos = Math.max(0, (+t.fotos || 0) - 1); setDoc(doc(colCanciones, cancionId), { fotos: t.fotos, sello: serverTimestamp() }, { merge: true }).catch(fallo);
       canciones = [...todas.values()].filter(x => !x.borrada).map(({ sello, borrada, ...x }) => x); disparar('canciones', {}); }
     return { ok: true };
+  },
+  // ---- v24: unir alabanzas repetidas ----
+  // incluye también los turnos de cultos borrados, que programa() no muestra
+  turnosDeCanciones(ids) {
+    return [...progDocs].filter(([id, d]) => id.startsWith('t_') && !d.borrada && ids.includes(d.cancionId))
+      .map(([id, d]) => ({ id, cultoId: d.cultoId, cancionId: d.cancionId, cantante: d.cantante || '', tono: d.tono || '', tipo: d.tipo || '', orden: Number(d.orden) || 0 }));
+  },
+  async listaCulto() {
+    try { const d = (await getDoc(docCulto)).data(); return d && Array.isArray(d.lista) ? d.lista.slice() : []; }
+    catch { return estado.listaCulto.slice(); }
+  },
+  // del servidor: sin internet falla, en vez de dar una lista incompleta
+  async idsFotos(cancionId) {
+    const snap = await getDocsFromServer(query(colFotos, where('cancionId', '==', cancionId)));
+    return snap.docs.filter(d => !d.data().borrada && d.data().img).map(d => d.id);
+  },
+  async moverFotos(ids, de, a) {
+    for (const id of ids) setDoc(doc(colFotos, id), { cancionId: a, sello: serverTimestamp() }, { merge: true }).catch(fallo);
+    for (const [cancionId, n] of [[de, -ids.length], [a, ids.length]]) {
+      const t = todas.get(cancionId); if (!t || !n) continue;
+      t.fotos = Math.max(0, (+t.fotos || 0) + n);
+      setDoc(doc(colCanciones, cancionId), { fotos: t.fotos, sello: serverTimestamp() }, { merge: true }).catch(fallo);
+    }
+    canciones = [...todas.values()].filter(x => !x.borrada).map(({ sello, borrada, ...x }) => x);
   },
   async get() { return {}; }
 };
