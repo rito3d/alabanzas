@@ -456,7 +456,24 @@ function escaparHTML(s) {
 }
 function normalizar(s) { return String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, ''); }
 
+// iPhone: a veces Firestore queda cerrado y nada funciona hasta recargar la página.
+let recargando = false;
+function conexionCerrada(x) {
+  if (!/client has already been terminated/i.test(String((x && x.message) || x))) return false;
+  if (recargando) return true;
+  let recargar = false;
+  try {
+    if (Date.now() - (+sessionStorage.getItem('recargaCierre') || 0) >= 30000) { sessionStorage.setItem('recargaCierre', Date.now()); recargar = true; }
+  } catch {} // sin poder anotarlo no se recarga (evita un bucle)
+  recargando = recargar;
+  aviso(recargar ? 'Se cerró la conexión. Recargando… vuelve a tocar el botón.' : 'Cierra la app del todo y vuelve a abrirla.', true);
+  if (recargar) setTimeout(() => location.reload(), 2000);
+  return true;
+}
+window.addEventListener('unhandledrejection', e => { if (conexionCerrada(e.reason)) e.preventDefault(); });
+
 function aviso(msg, error) {
+  if (conexionCerrada(msg)) return;
   let t = document.getElementById('aviso');
   if (!t) { t = document.createElement('div'); t.id = 'aviso'; document.body.appendChild(t); }
   t.textContent = msg; t.className = 'visible' + (error ? ' error' : '');

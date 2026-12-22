@@ -71,6 +71,7 @@
   <div id="aviso" role="status"></div>
 </main>
 <script src="config.js"></script>
+<script src="comun.js?v=26"></script>
 <script type="module">
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js';
 import { getAuth, signInWithEmailAndPassword, sendPasswordResetEmail, signOut, onAuthStateChanged } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js';
@@ -106,7 +107,7 @@ const queda = h => {
   return `quedan ${Math.ceil(ms / 86400000)} días`;
 };
 const boton = (texto, clase, alTocar) => { const b = crear('button', texto, clase); b.type = 'button'; b.onclick = alTocar; return b; };
-const noGuardo = () => aviso('No se pudo guardar.');
+const noGuardo = e => conexionCerrada(e) || aviso('No se pudo guardar.');
 let claves = [], dejarClaves = null, dias = 1;
 const dia = t => new Date(t).toLocaleDateString('es', { day: 'numeric', month: 'long', year: 'numeric' });
 // caducidad elegida: null = siempre · undefined = falta completar
@@ -224,9 +225,9 @@ function escuchar(si) {
   const codigo = leer('codigoGrupo');
   if (!codigo) { $('resumen').textContent = 'Primero abre la app y entra al grupo en este celular.'; return; }
   dejarClaves = onSnapshot(collection(db, 'grupos', codigo, 'invitaciones'), s => { claves = s.docs.map(d => ({ id: d.id, ...d.data() })); pintarClaves(); },
-    () => aviso('No se pudieron cargar las claves.'));
+    e => conexionCerrada(e) || aviso('No se pudieron cargar las claves.'));
   dejar = onSnapshot(collection(db, 'grupos', codigo, 'miembros'), s => { hermanos = s.docs.map(d => ({ id: d.id, ...d.data() })); pintar(); },
-    () => $('resumen').textContent = 'No se pudo cargar la lista.');
+    e => conexionCerrada(e) || ($('resumen').textContent = 'No se pudo cargar la lista.'));
 }
 $('buscar').oninput = pintar;
 

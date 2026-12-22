@@ -246,7 +246,7 @@ let progDocs = new Map();
 let categorias = []; // pestañas de Alabanzas agregadas y colores (estado/categorias)
 const oyentes = [];
 const disparar = (tipo, datos) => { for (const m of oyentes) if (m[tipo]) { try { m[tipo](datos); } catch (e) { console.error(e); } } };
-const fallo = e => { console.error(e); window.aviso && aviso('No se pudo guardar en la nube: ' + (e.code || e.message), true); };
+const fallo = e => { console.error(e); if (window.conexionCerrada && conexionCerrada(e)) return; window.aviso && aviso('No se pudo guardar en la nube: ' + (e.code || e.message), true); };
 
 let listoCanciones;
 const primeraCarga = new Promise(ok => listoCanciones = ok);

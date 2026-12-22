@@ -667,10 +667,10 @@ Santo, santo…"></textarea>
 </div>
 
 <script src="config.js?v=13"></script>
-<script src="comun.js?v=23"></script>
+<script src="comun.js?v=26"></script>
 <script src="biblia.js?v=13"></script>
 <script type="module">
-import './nube.js?v=25';
+import './nube.js?v=26';
 
 let canciones = [], estado = {}, prog = { cultos: [], turnos: [], participaciones: [], bloques: [], plantillas: [] };
 let tab = 'inicio', equipoModo = 'hermanos', verPasados = false;
@@ -1887,7 +1887,7 @@ function pintarFotos() {
 async function cargarFotos() {
   const id = pa.id;
   try { const f = await API.fotos(id); if (pa && pa.id === id) { pa.fotos = f.map(x => ({ instrumento: '', ...x })); pintarFotos(); pintarInst(); } }
-  catch (x) { if (pa && pa.id === id) $('paFotos').innerHTML = `<span class="tenue">No se pudieron abrir las fotos (${escaparHTML(x.code || x.message)}).</span>`; }
+  catch (x) { if (conexionCerrada(x)) return; if (pa && pa.id === id) $('paFotos').innerHTML = `<span class="tenue">No se pudieron abrir las fotos (${escaparHTML(x.code || x.message)}).</span>`; }
 }
 // achica la foto (máx. ~1600 px) para que pese poco y se guarde rápido
 function comprimirImagen(archivo) {
