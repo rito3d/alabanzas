@@ -456,7 +456,14 @@ window.API = {
   // incluye también los turnos de cultos borrados, que programa() no muestra
   turnosDeCanciones(ids) {
     return [...progDocs].filter(([id, d]) => id.startsWith('t_') && !d.borrada && ids.includes(d.cancionId))
-      .map(([id, d]) => ({ id, cultoId: d.cultoId, cancionId: d.cancionId, cantante: d.cantante || '', tono: d.tono || '', tipo: d.tipo || '', orden: Number(d.orden) || 0 }));
+      .map(([id, d]) => ({ id, cultoId: d.cultoId, cancionId: d.cancionId, cantante: d.cantante || '', tono: d.tono || '', tipo: d.tipo || '', orden: Number(d.orden) || 0, actualizada: d.actualizada || '' }));
+  },
+  // cambia o restaura un turno sin tocar su fecha de edición (de ella depende el tono sugerido)
+  async reescribirTurno({ id, ...t }) {
+    const d = { ...(progDocs.get(id) || {}), ...t, borrada: false };
+    setDoc(doc(colEstado, id), { ...d, sello: serverTimestamp() }).catch(fallo);
+    progDocs.set(id, d);
+    disparar('programa', {});
   },
   async listaCulto() {
     try { const d = (await getDoc(docCulto)).data(); return d && Array.isArray(d.lista) ? d.lista.slice() : []; }

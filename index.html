@@ -262,6 +262,8 @@
   .insignia.falta { background: #fdf1e5; color: #b46c00; }
   .aviso-part { padding: 12px 14px; margin-bottom: 12px; border-color: #f0c48f; background: #fffaf3; font-size: 14px; line-height: 1.45; }
   .aviso-part button { display: block; margin-top: 8px; }
+  /* v25: con una ventana abierta, «Deshacer» sube para no tapar sus botones */
+  body:has(.modal:not(.oculto)) #snack { bottom: auto; top: calc(10px + env(safe-area-inset-top)); }
   /* v24: unir alabanzas repetidas */
   .rp-copia { display: block; }
   .rp-copia .sub { font-size: 13.5px; color: var(--tenue); margin-top: 4px; }
@@ -340,6 +342,7 @@
     <div class="ver-cab">
       <h2 id="verTitulo"></h2>
       <div class="tenue" id="verSub"></div>
+      <button class="chico" id="btnCantante" style="margin-top:8px">🎤 Cambiar quién la canta</button>
       <div id="verProgramada"></div>
       <div id="verTonos" style="display:flex;flex-wrap:wrap;gap:6px;margin-top:10px"></div>
     </div>
@@ -608,6 +611,29 @@ Santo, santo…"></textarea>
   </div>
 </div>
 
+<!-- v25: quién la canta ahora -->
+<div class="modal oculto" id="modalCantante" role="dialog" aria-label="Quién la canta">
+  <div class="hoja">
+    <h3>🎤 Quién la canta</h3>
+    <div class="tenue" style="font-size:14px">Queda así hasta que otro hermano lo cambie. En los cultos donde ya está no cambia nada.</div>
+    <input id="caNombre" list="listaCantantes" placeholder="Ej: Hna. Ana" autocomplete="off" style="margin-top:10px">
+    <div class="elegir-nombre" data-para="caNombre"></div>
+    <div class="acciones">
+      <button id="caCancelar">Cancelar</button>
+      <button class="prim" id="caGuardar">✔ Guardar</button>
+    </div>
+  </div>
+</div>
+
+<!-- v25: el título ya existe (nunca se crean copias) -->
+<div class="modal oculto" id="modalYaExiste" role="dialog" aria-label="Esa alabanza ya existe">
+  <div class="hoja">
+    <h3 id="yeTitulo"></h3>
+    <div id="yeCuerpo"></div>
+    <div class="acciones"><button id="yeSeguir">✏️ Seguir escribiendo</button></div>
+  </div>
+</div>
+
 <!-- v24: unir alabanzas repetidas -->
 <div class="modal oculto" id="modalRepetidas" role="dialog" aria-label="Unir repetidas">
   <div class="hoja">
@@ -644,7 +670,7 @@ Santo, santo…"></textarea>
 <script src="comun.js?v=23"></script>
 <script src="biblia.js?v=13"></script>
 <script type="module">
-import './nube.js?v=24';
+import './nube.js?v=25';
 
 let canciones = [], estado = {}, prog = { cultos: [], turnos: [], participaciones: [], bloques: [], plantillas: [] };
 let tab = 'inicio', equipoModo = 'hermanos', verPasados = false;
@@ -774,16 +800,102 @@ function gruposRepetidos() {
   const m = new Map(), no = noRepetidas();
   canciones.forEach(c => { const k = claveTitulo(c.titulo); if (k) m.set(k, (m.get(k) || []).concat(c)); });
   return [...m].filter(([, g]) => g.length > 1 && !no.includes(claveGrupo(g))).sort((a, b) => a[0].localeCompare(b[0], 'es'))
-    .map(([, g]) => g.sort((a, b) => String(a.creada || '').localeCompare(String(b.creada || '')) || a.id.localeCompare(b.id)));
+    .map(([, g]) => g.sort(porAntiguedad));
 }
+const porAntiguedad = (a, b) => String(a.creada || '').localeCompare(String(b.creada || '')) || a.id.localeCompare(b.id);
+// v25: títulos parecidos («posibles repetidas»): solo se revisan una a una
+function distancia(a, b) { // cuántos cambios (letras o palabras) van de a a b
+  let f = Array.from({ length: b.length + 1 }, (_, i) => i);
+  for (let i = 1; i <= a.length; i++) {
+    const g = [i];
+    for (let j = 1; j <= b.length; j++) g[j] = Math.min(f[j] + 1, g[j - 1] + 1, f[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+    f = g;
+  }
+  return f[b.length];
+}
+function ficha(c) {
+  const t = claveTitulo(c.titulo), letra = claveTitulo(c.letra);
+  return { c, t, junto: t.replace(/ /g, ''), p: t.split(' '), num: (t.match(/\d+/g) || []).join(' '), letra: new Set(letra ? letra.split(' ') : []) };
+}
+function parecidas(a, b) {
+  if (a.num !== b.num) return false; // «Himno 1» y «Himno 2» son distintas
+  const n = Math.min(a.junto.length, b.junto.length), margen = n >= 15 ? 2 : n >= 7 ? 1 : 0;
+  const porLetras = margen > 0 && Math.abs(a.junto.length - b.junto.length) <= margen && distancia(a.junto, b.junto) <= margen;
+  const m = Math.min(a.p.length, b.p.length), dif = Math.abs(a.p.length - b.p.length);
+  const palabras = !porLetras && m >= 4 && dif <= 2 ? distancia(a.p, b.p) : 9;
+  if (!porLetras && palabras > (m >= 5 ? 2 : 1)) return false;
+  // con las dos letras, además tienen que parecerse; sin letra, solo si apenas sobran o faltan palabras
+  if (!a.letra.size || !b.letra.size) return porLetras || palabras === dif;
+  const comunes = [...a.letra].filter(w => b.letra.has(w)).length;
+  return comunes / (a.letra.size + b.letra.size - comunes) >= (porLetras ? .3 : .5);
+}
+let memoPosibles = { de: '', grupos: [] };
+function posiblesRepetidas() {
+  const no = noRepetidas(), de = JSON.stringify([no, canciones.map(c => [c.id, c.actualizada])]);
+  // se guardan los ids, para devolver siempre las alabanzas como están ahora
+  const actuales = () => memoPosibles.grupos.map(ids => ids.map(id => canciones.find(c => c.id === id)));
+  if (de === memoPosibles.de) return actuales();
+  const veces = new Map(), grupos = [];
+  const l = canciones.map(ficha).filter(x => x.t);
+  l.forEach(x => veces.set(x.t, (veces.get(x.t) || 0) + 1));
+  const solas = l.filter(x => veces.get(x.t) === 1); // las de título igual se resuelven primero
+  for (let i = 0; i < solas.length; i++) for (let j = i + 1; j < solas.length; j++) {
+    const g = [solas[i].c, solas[j].c];
+    if (parecidas(solas[i], solas[j]) && !no.includes(claveGrupo(g))) grupos.push(g.sort(porAntiguedad).map(c => c.id));
+  }
+  memoPosibles = { de, grupos };
+  return actuales();
+}
+// se pueden unir sin mirar: misma letra (o solo una la tiene) y ningún acorde, nota o autor que se pierda
+const unaSola = v => new Set(v.filter(Boolean)).size <= 1;
+const compatibles = g => unaSola(g.map(c => claveTitulo(c.letra))) && unaSola(g.map(c => sinEspacios(c.acordes)))
+  && unaSola(g.map(c => sinEspacios(c.notas))) && unaSola(g.map(c => claveTitulo(c.autor)))
+  && [...new Set(g.flatMap(c => Object.keys(c.acordesInst || {})))].every(i => unaSola(g.map(c => sinEspacios((c.acordesInst || {})[i]))));
+function completa(c) {
+  return (sinEspacios(c.letra) ? 10000 + lineasLetra(c) : 0) + (sinEspacios(c.acordes) ? 5000 : 0)
+    + Object.values(c.acordesInst || {}).filter(sinEspacios).length * 1000 + (+c.fotos || 0) * 1000 + (c.autor ? 100 : 0) + (c.notas ? 100 : 0) + (c.tono ? 50 : 0);
+}
+const laMasCompleta = g => g.slice().sort((a, b) => completa(b) - completa(a) || API.turnosDeCanciones([b.id]).length - API.turnosDeCanciones([a.id]).length)[0];
+// entre títulos iguales, el mejor escrito: con mayúscula y tildes, sin signos ni espacios de más
+const escritura = t => (/^\p{Lu}/u.test(t) ? 10 : 0) + (t.normalize('NFD').match(/[\u0300-\u036f]/g) || []).length - (t.match(/ {2}|[!.,;:]$/g) || []).length * 5 - (t === t.toUpperCase() ? 20 : 0);
+const mejorTitulo = g => g.map(c => c.titulo).sort((a, b) => escritura(b) - escritura(a))[0];
+// el que la cantó en el culto más reciente (o programado más adelante)
+function cantanteReciente(g) {
+  const usos = API.turnosDeCanciones(g.map(c => c.id))
+    .map(t => ({ n: t.cantante || (g.find(c => c.id === t.cancionId) || {}).cantante, f: (prog.cultos.find(x => x.id === t.cultoId) || {}).fecha || '', a: String(t.actualizada || '') }))
+    .filter(x => x.n && x.f).sort((a, b) => b.f.localeCompare(a.f) || b.a.localeCompare(a.a));
+  if (usos.length) return usos[0].n;
+  const c = g.filter(x => x.cantante).sort((a, b) => String(b.actualizada).localeCompare(String(a.actualizada)))[0];
+  return c ? c.cantante : '';
+}
+let uniendo = false;
 function avisoRepetidas() {
-  const g = gruposRepetidos(); if (!g.length) return '';
-  return `<div class="tarjeta aviso-part">🎵 <b>${g.length} alabanza${g.length > 1 ? 's están repetidas' : ' está repetida'}</b>:<br><span class="tenue">${g.slice(0, 3).map(x => `«${escaparHTML(x[0].titulo)}» (${x.length} veces)`).join('<br>')}${g.length > 3 ? '<br>…' : ''}</span>
-    <button class="prim chico" data-repetidas="1">🔗 Unir repetidas</button></div>`;
+  const g = gruposRepetidos(), p = posiblesRepetidas(); if (uniendo || (!g.length && !p.length)) return '';
+  const n = g.filter(compatibles).length;
+  const ejemplos = g.map(x => `«${escaparHTML(x[0].titulo)}» (${x.length} veces)`).concat(p.map(x => `«${escaparHTML(x[0].titulo)}» ≈ «${escaparHTML(x[1].titulo)}»`));
+  return `<div class="tarjeta aviso-part">🎵 ${g.length ? `<b>${g.length} alabanza${g.length > 1 ? 's están repetidas' : ' está repetida'}</b>` : ''}${g.length && p.length ? ' y hay ' : ''}${p.length ? `<b>${p.length} posible${p.length > 1 ? 's repetidas' : ' repetida'}</b> (títulos parecidos)` : ''}:<br><span class="tenue">${ejemplos.slice(0, 3).join('<br>')}${ejemplos.length > 3 ? '<br>…' : ''}</span>
+    ${n ? `<button class="prim chico" data-unir-todas="1">🔗 Unir todas las iguales (${n})</button>` : ''}<button class="chico" data-repetidas="1">👀 Revisar una a una</button></div>`;
 }
-const CAMPOS_UNIR = { letra: 'la letra', acordes: 'los acordes', tono: 'el tono', cantante: 'el cantante', autor: 'el autor', notas: 'las notas', tipo: 'la pestaña' };
+async function unirTodas() {
+  const grupos = gruposRepetidos().filter(compatibles); if (uniendo || !grupos.length) return;
+  const sobran = grupos.reduce((n, g) => n + g.length - 1, 0), tonos = grupos.filter(g => !unaSola(g.map(c => c.tono))).length;
+  if (!confirm(`¿Unir ${grupos.length} alabanza(s) repetida(s)? Se quitan ${sobran} copia(s).\n\n${grupos.slice(0, 8).map(g => `• «${g[0].titulo}» (${g.length})`).join('\n')}${grupos.length > 8 ? '\n…' : ''}\n\nQueda la copia más completa, con el nombre del que la cantó más recientemente. En los cultos cada uno sigue con su nombre y su tono.${tonos ? `\nEn ${tonos} hay tonos distintos: queda el de la copia más completa.` : ''}\n\nPodrás deshacerlo durante 20 segundos.`)) return;
+  uniendo = true; aviso('Uniendo…');
+  const hechas = []; let fallo = '';
+  for (const g of grupos) {
+    try { const base = laMasCompleta(g); hechas.push(await unirRepetidas(base, g.filter(c => c !== base), mejorTitulo(g))); }
+    catch (x) { fallo = x.message; }
+  }
+  uniendo = false; pintarLista();
+  if (fallo) aviso(`${grupos.length - hechas.length} sin unir: ${fallo}`, true);
+  if (hechas.length) conDeshacer(`${hechas.length} alabanza(s) unida(s) ✔`, async () => {
+    for (const f of hechas.reverse()) await f();
+    pintarLista(); aviso('Todo vuelve a estar como antes ✔');
+  }, 20000);
+}
+const CAMPOS_UNIR = { letra: 'la letra', acordes: 'los acordes', tono: 'el tono', autor: 'el autor', notas: 'las notas', tipo: 'la pestaña' };
 const sinEspacios = v => String(v || '').replace(/\s+/g, ' ').trim();
-const igualCampo = (k, a, b) => k === 'cantante' ? clave(a) === clave(b) : sinEspacios(a) === sinEspacios(b);
+const igualCampo = (k, a, b) => k === 'letra' ? claveTitulo(a) === claveTitulo(b) : sinEspacios(a) === sinEspacios(b);
 const lineasLetra = c => String(c.letra || '').split('\n').filter(l => l.trim()).length;
 // la que se queda, con sus huecos rellenados por las otras, y lo que no cabe (textos distintos)
 function fusionar(base, otras) {
@@ -793,25 +905,32 @@ function fusionar(base, otras) {
     for (const k in CAMPOS_UNIR) if (!sinEspacios(datos[k]) && sinEspacios(o[k])) datos[k] = o[k];
     for (const [i, v] of Object.entries(o.acordesInst || {})) if (!sinEspacios(datos.acordesInst[i]) && sinEspacios(v)) datos.acordesInst[i] = v;
   }
+  datos.cantante = cantanteReciente([base, ...otras]); // los hermanos no impiden unir: queda el más reciente
   for (const o of otras) {
+    if (claveTitulo(o.titulo) !== claveTitulo(datos.titulo)) pierde.push({ id: o.id, que: 'el título', valor: o.titulo });
     for (const k in CAMPOS_UNIR) if (sinEspacios(o[k]) && !igualCampo(k, o[k], datos[k])) pierde.push({ id: o.id, que: CAMPOS_UNIR[k], valor: k === 'letra' || k === 'acordes' ? '' : k === 'tipo' ? (categoria(o[k]) || {}).nombre || o[k] : o[k] });
     for (const [i, v] of Object.entries(o.acordesInst || {})) if (sinEspacios(v) && sinEspacios(v) !== sinEspacios(datos.acordesInst[i])) pierde.push({ id: o.id, que: 'los acordes de ' + i, valor: '' });
   }
   return { datos, pierde };
 }
-let rp = null; // grupo que se está mirando: { ids, visto, elegida }
+let rp = null; // grupo que se está mirando: { ids, visto, elegida, manual }
 const firma = g => JSON.stringify(g.map(c => [c.id, c.actualizada, +c.fotos || 0]));
-const distintos = (g, f, k) => new Set(g.map(f).filter(v => sinEspacios(v)).map(v => k === 'cantante' ? clave(v) : sinEspacios(v))).size > 1;
-function abrirRepetidas() {
-  const grupos = gruposRepetidos(), g = grupos[0];
-  if (!g) { rp = null; $('modalRepetidas').classList.add('oculto'); return pintarLista(); }
-  rp = { ids: claveGrupo(g), visto: firma(g), elegida: null };
-  $('rpTitulo').textContent = `«${g[0].titulo}»`;
+const distintos = (g, f, k) => new Set(g.map(f).filter(v => sinEspacios(v)).map(v => k === 'letra' ? claveTitulo(v) : sinEspacios(v))).size > 1;
+const porRevisar = () => gruposRepetidos().concat(posiblesRepetidas());
+function cerrarRepetidas() { rp = null; $('modalRepetidas').classList.add('oculto'); pintarLista(); }
+// manual: ids elegidos al intentar poner un título que ya existe
+function abrirRepetidas(manual) {
+  const grupos = manual ? [canciones.filter(c => manual.includes(c.id)).sort(porAntiguedad)] : porRevisar(), g = grupos[0];
+  if (!g || g.length < 2) return cerrarRepetidas();
+  const parecida = !unaSola(g.map(c => claveTitulo(c.titulo)));
+  rp = { ids: claveGrupo(g), visto: firma(g), elegida: null, manual };
+  $('rpTitulo').textContent = parecida ? '🤔 Posible repetida' : `«${g[0].titulo}»`;
   const avisos = [];
-  if (distintos(g, c => c.letra)) avisos.push('⚠️ <b>Las letras NO son iguales.</b> Míralas antes de unir.');
+  if (parecida) avisos.push('Los títulos no son iguales. Únelas solo si es la misma alabanza.');
+  if (distintos(g, c => c.letra, 'letra')) avisos.push('⚠️ <b>Las letras NO son iguales.</b> Míralas antes de unir.');
   if (distintos(g, c => c.acordes) || [...new Set(g.flatMap(c => Object.keys(c.acordesInst || {})))].some(i => distintos(g, c => (c.acordesInst || {})[i]))) avisos.push('⚠️ <b>Los acordes NO son iguales.</b>');
-  if (distintos(g, c => c.cantante, 'cantante')) avisos.push('🎤 <b>Las cantan hermanos distintos.</b> Puede ser a propósito: si es así, toca «No son la misma».');
-  $('rpCuerpo').innerHTML = `<div class="tenue" style="font-size:14px;margin-bottom:10px">${grupos.length > 1 ? `Quedan ${grupos.length} grupos. ` : ''}Toca la copia con la que te quedas. Lo que le falte se completa con las otras.</div>`
+  const quien = cantanteReciente(g);
+  $('rpCuerpo').innerHTML = `<div class="tenue" style="font-size:14px;margin-bottom:10px">${grupos.length > 1 ? `Quedan ${grupos.length} por revisar. ` : ''}Toca la copia con la que te quedas. Lo que le falte se completa con las otras.${quien ? ` La canta: <b>${escaparHTML(quien)}</b> (el más reciente).` : ''}</div>`
     + (avisos.length ? `<div class="tarjeta aviso-part">${avisos.join('<br>')}</div>` : '')
     + g.map((c, i) => {
       const cultos = [...new Set(API.turnosDeCanciones([c.id]).map(t => t.cultoId))].map(id => prog.cultos.find(x => x.id === id)).filter(Boolean).sort((a, b) => a.fecha.localeCompare(b.fecha));
@@ -819,7 +938,7 @@ function abrirRepetidas() {
       const n = lineasLetra(c), f = +c.fotos || 0;
       const textos = [['Letra', c.letra], ['Acordes', c.acordes], ...insts.map(k => ['Acordes de ' + k, c.acordesInst[k]])].filter(([, v]) => sinEspacios(v));
       return `<div class="opcion rp-copia" data-copia="${c.id}">
-        <span class="marca">○ Elegir</span><b>Copia ${i + 1}</b>
+        <span class="marca">○ Elegir</span><b>Copia ${i + 1}</b>${parecida ? ` · «${escaparHTML(c.titulo)}»` : ''}
         <div class="sub">🎤 ${escaparHTML(c.cantante || 'Sin cantante')} · Tono ${escaparHTML(c.tono || '—')}</div>
         <div class="sub">📝 ${n} línea${n === 1 ? '' : 's'} de letra · 🎸 ${sinEspacios(c.acordes) || insts.length ? 'Con acordes' + (insts.length ? ' (' + escaparHTML(insts.join(', ')) + ')' : '') : 'Sin acordes'} · 📷 ${f} foto${f === 1 ? '' : 's'}</div>
         <div class="sub">📅 ${cultos.length ? cultos.length + ' culto' + (cultos.length > 1 ? 's' : '') + ': ' + cultos.slice(-4).map(x => escaparHTML(fechaBonita(x.fecha, true))).join(' · ') : 'En ningún culto'}</div>
@@ -833,28 +952,28 @@ function abrirRepetidas() {
 }
 // el grupo abierto, si nadie lo ha cambiado mientras se miraba
 function grupoAbierto() {
-  const g = rp && gruposRepetidos().find(x => claveGrupo(x) === rp.ids);
+  const g = rp && (rp.manual ? canciones.filter(c => rp.manual.includes(c.id)).sort(porAntiguedad) : porRevisar().find(x => claveGrupo(x) === rp.ids));
   if (g && firma(g) === rp.visto) return g;
   aviso('Estas alabanzas cambiaron. Revísalas otra vez', true); abrirRepetidas(); return null;
 }
 const textoPierde = (g, p) => `${p.que} de la copia ${g.findIndex(c => c.id === p.id) + 1}${p.valor ? ` («${p.valor}»)` : ''}`;
 $('modalRepetidas').onclick = async e => {
-  if (e.target.id === 'modalRepetidas' || e.target.id === 'rpCerrar') { rp = null; $('modalRepetidas').classList.add('oculto'); return pintarLista(); }
+  if (e.target.id === 'modalRepetidas' || e.target.id === 'rpCerrar') return cerrarRepetidas();
   const copia = !e.target.closest('details') && e.target.closest('[data-copia]');
   if (copia) {
     const g = grupoAbierto(); if (!g) return;
     rp.elegida = copia.dataset.copia;
     $('rpCuerpo').querySelectorAll('[data-copia]').forEach(x => { const si = x === copia; x.classList.toggle('sel', si); x.querySelector('.marca').textContent = si ? '✔ Me quedo con esta' : '○ Elegir'; });
     const { pierde } = fusionar(g.find(c => c.id === rp.elegida), g.filter(c => c.id !== rp.elegida));
-    $('rpPierde').innerHTML = pierde.length ? `<div class="tarjeta aviso-part">⚠️ <b>Si unes, NO se guardará:</b><br>${pierde.map(p => '• ' + escaparHTML(textoPierde(g, p))).join('<br>')}<br><span class="tenue">En los cultos cada uno sigue con su cantante y su tono.</span></div>` : '<div class="ayuda" style="margin:0 0 8px">✔ No se pierde ningún texto.</div>';
+    $('rpPierde').innerHTML = pierde.length ? `<div class="tarjeta aviso-part">⚠️ <b>Si unes, NO se guardará:</b><br>${pierde.map(p => '• ' + escaparHTML(textoPierde(g, p))).join('<br>')}<br><span class="tenue">En los cultos cada uno sigue con su nombre y su tono.</span></div>` : '<div class="ayuda" style="margin:0 0 8px">✔ No se pierde ningún texto.</div>';
     $('rpUnir').disabled = false;
     return;
   }
   if (e.target.id === 'rpNo') {
     const g = grupoAbierto(); if (!g) return;
-    const antes = noRepetidas();
+    const antes = noRepetidas(), manual = rp.manual;
     guardarLocal('noRepetidas', JSON.stringify(antes.concat(rp.ids)));
-    abrirRepetidas();
+    manual ? cerrarRepetidas() : abrirRepetidas();
     return conDeshacer(`«${g[0].titulo}»: no se unen`, async () => { guardarLocal('noRepetidas', JSON.stringify(antes)); pintarLista(); });
   }
   if (e.target.id === 'rpUnir') {
@@ -863,15 +982,16 @@ $('modalRepetidas').onclick = async e => {
     if (!confirm(`¿Unir «${base.titulo}»? Te quedas con la copia ${g.indexOf(base) + 1}.` + (pierde.length ? `\n\nNO se guardará:\n${pierde.map(p => '• ' + textoPierde(g, p)).join('\n')}` : ''))) return;
     $('rpUnir').disabled = true;
     try {
-      const deshacer = await unirRepetidas(base, otras);
-      abrirRepetidas();
-      conDeshacer(`«${base.titulo}» unida ✔`, deshacer);
+      const deshacer = await unirRepetidas(base, otras), manual = rp.manual;
+      manual ? cerrarRepetidas() : abrirRepetidas();
+      conDeshacer(`«${base.titulo}» unida ✔`, async () => { await deshacer(); if (rp) abrirRepetidas(); else pintarLista(); aviso('Vuelven a estar separadas ✔'); }, 20000);
     } catch (x) { aviso('No se pudo unir: ' + x.message, true); $('rpUnir').disabled = false; }
   }
 };
 // une las copias en "base" y devuelve la función que lo deshace
-async function unirRepetidas(base, otras) {
+async function unirRepetidas(base, otras, titulo) {
   const ids = otras.map(c => c.id), todas = [base, ...otras], { datos } = fusionar(base, otras);
+  if (titulo) datos.titulo = titulo;
   // primero se buscan las fotos: si no hay internet, se detiene aquí sin haber cambiado nada
   const fotos = [];
   for (const o of otras) if (+o.fotos) {
@@ -903,7 +1023,7 @@ async function unirRepetidas(base, otras) {
   const nuevaLista = lista.map(id => ids.includes(id) ? base.id : id).filter((id, i, a) => a.indexOf(id) === i);
   const enLista = lista.some(id => ids.includes(id));
   await API.guardarCancion(datos);
-  for (const t of cambiar.values()) await API.guardarTurno(t);
+  for (const t of cambiar.values()) await API.reescribirTurno(t);
   for (const id of quitar) await API.borrarTurno(id);
   for (const f of fotos) await API.moverFotos(f.ids, f.de, base.id);
   if (enLista) await API.cambiarEstado({ listaCulto: nuevaLista });
@@ -912,12 +1032,10 @@ async function unirRepetidas(base, otras) {
   if (actual && ids.includes(actual.id)) { actual = null; mostrar('lista'); }
   return async () => {
     for (const c of antes) await API.guardarCancion(c);
-    for (const t of originales.values()) await API.guardarTurno(t);
+    for (const t of originales.values()) await API.reescribirTurno(t);
     for (const f of fotos) await API.moverFotos(f.ids, base.id, f.de);
     if (enLista) await API.cambiarEstado({ listaCulto: lista });
     [canciones, prog] = await Promise.all([API.canciones(), API.programa()]);
-    if (rp) abrirRepetidas(); else pintarLista();
-    aviso('Vuelven a estar separadas ✔');
   };
 }
 function pintarElegirNombre(caja) {
@@ -1413,12 +1531,13 @@ $('filtrosActivos').onclick = e => { const b = e.target.closest('[data-g]'); if 
 
 // ---------- v21: aviso con «Deshacer» (snackbar) ----------
 var snackFn = null, snackT = null;
-function conDeshacer(msg, fn) {
+function conDeshacer(msg, fn, ms = 6000) {
   clearTimeout(snackT);
   const s = $('snack'); s.classList.remove('ver'); void s.offsetWidth;
+  s.style.setProperty('--dur', ms / 1000 + 's');
   $('snackTxt').textContent = msg; snackFn = fn; $('snackDeshacer').classList.toggle('oculto', !fn);
   s.classList.add('ver'); document.body.classList.add('consnack');
-  snackT = setTimeout(cerrarSnack, 6000);
+  snackT = setTimeout(cerrarSnack, ms);
 }
 function cerrarSnack() { clearTimeout(snackT); $('snack').classList.remove('ver'); document.body.classList.remove('consnack'); snackFn = null; }
 $('snackDeshacer').onclick = async () => {
@@ -1432,6 +1551,7 @@ $('lista').onclick = async e => {
   if (e.target.closest('[data-quitar-filtros]')) { filtros = filtrosVacios(); return pintarLista(); }
   if (e.target.closest('[data-unificar]')) return unificarNombres();
   if (e.target.closest('[data-repetidas]')) return abrirRepetidas();
+  if (e.target.closest('[data-unir-todas]')) return unirTodas();
   if (e.target.closest('[data-cat-nueva]')) return abrirCategoria(null);
   if (e.target.closest('[data-cat-editar]')) return abrirCategoria(categoria(tipoLista));
   const tl = e.target.closest('[data-lista]');
@@ -1852,6 +1972,29 @@ $('letraMas').onclick = () => { tamLetra = Math.min(30, tamLetra + 2); pintarVer
 $('letraMenos').onclick = () => { tamLetra = Math.max(11, tamLetra - 2); pintarVer(); };
 $('btnAlCulto').onclick = () => abrirModalTurno({ cancionId: actual.id });
 $('btnEditar').onclick = () => editar(actual);
+// v25: antes de cambiar el cantante de la alabanza, los cultos que lo tomaban de ella se quedan con el que tenían
+async function fijarCantante(c, nuevo) {
+  if (!c.cantante || clave(c.cantante) === clave(nuevo)) return;
+  for (const t of API.turnosDeCanciones([c.id])) if (!t.cantante) await API.reescribirTurno({ ...t, cantante: c.cantante });
+}
+async function ponerCantante(id, nombre) {
+  const c = cancionDe(id); if (!c || !nombre || c.cantante === nombre) return;
+  await fijarCantante(c, nombre);
+  await API.guardarCancion({ ...c, cantante: nombre });
+  canciones = await API.canciones(); prog = await API.programa();
+}
+const cerrarCantante = () => $('modalCantante').classList.add('oculto');
+$('btnCantante').onclick = () => { $('caNombre').value = actual.cantante || miNombre || ''; pintarElegirNombres(); $('modalCantante').classList.remove('oculto'); };
+$('modalCantante').onclick = e => { if (e.target.id === 'modalCantante' || e.target.id === 'caCancelar') cerrarCantante(); };
+$('caGuardar').onclick = async () => {
+  const nombre = formatearNombre($('caNombre').value);
+  if (!nombre) return aviso('Escribe quién la canta', true);
+  try {
+    await ponerCantante(actual.id, nombre);
+    actual = cancionDe(actual.id) || actual; cerrarCantante(); pintarVer(); aviso(`La canta ${nombre} ✔`);
+    if (document.body.classList.contains('dividido')) { pintarLista(); mostrar('ver'); }
+  } catch (x) { aviso(x.message, true); }
+};
 $('btnPartitura').onclick = () => abrirPartitura(actual.id, 'ver');
 
 // ---------- Ventana: agregar alabanza a un culto ----------
@@ -1913,7 +2056,7 @@ function sugerirTono() {
   const t = $('mtTono').value.trim(), d = semitonos(c.tono, t);
   $('mtTonoAyuda').textContent = c.tono ? (t && t !== c.tono ? `Original: ${c.tono}. Los músicos verán los acordes ya cambiados a ${t}${d !== null ? ' (' + (d > 0 ? '+' : '') + d + ' semitonos)' : ''}.` : `Tono original: ${c.tono}. Si este hermano la canta en otro tono, cámbialo aquí.`) : 'Escribe el tono en que la canta (ej: G, A, Sol, La).';
 }
-$('mtCantante').oninput = sugerirTono;
+$('mtCantante').oninput = () => { mt.cantanteManual = true; sugerirTono(); };
 $('mtTono').oninput = () => { mt.tonoManual = true; sugerirTono(); };
 
 const opcionesCultos = sel => cultosOrdenados(prog).proximos.map(cu => `<div class="opcion ${cu.id === sel ? 'sel' : ''}" data-cu="${cu.id}"><span class="tit">${escaparHTML(fechaBonita(cu.fecha))}</span><span class="tenue" style="font-size:13px">${escaparHTML(cu.nombre)}</span></div>`).join('');
@@ -1925,7 +2068,7 @@ function pintarModalTurno() {
   $('mtCultos').innerHTML = opcionesCultos(mt.cultoId);
 }
 $('mtBuscar').oninput = pintarModalTurno;
-$('elegirCancionLista').onclick = e => { const o = e.target.closest('[data-c]'); if (!o) return; mt.cancionId = o.dataset.c; if (!mt.tipo) { mt.tipo = tipoSugerido(mt.cancionId); pintarTipos(); } const c = cancionDe(mt.cancionId); if (c && c.cantante && !$('mtCantante').value) $('mtCantante').value = c.cantante; sugerirTono(); pintarModalTurno(); };
+$('elegirCancionLista').onclick = e => { const o = e.target.closest('[data-c]'); if (!o) return; mt.cancionId = o.dataset.c; if (!mt.tipo) { mt.tipo = tipoSugerido(mt.cancionId); pintarTipos(); } const c = cancionDe(mt.cancionId); if (c && c.cantante && !mt.cantanteManual) { $('mtCantante').value = c.cantante; pintarElegirNombres(); } sugerirTono(); pintarModalTurno(); };
 $('mtCultos').onclick = e => { const o = e.target.closest('[data-cu]'); if (!o) return; mt.cultoId = o.dataset.cu; pintarModalTurno(); pintarTipos(); };
 $('mtCancelar').onclick = () => $('modalTurno').classList.add('oculto');
 $('modalTurno').onclick = e => { if (e.target.id === 'modalTurno') $('modalTurno').classList.add('oculto'); };
@@ -1943,6 +2086,9 @@ $('mtGuardar').onclick = async () => {
     if (cantante && !miNombre) { miNombre = cantante; guardarLocal('miNombre', miNombre); }
     const cc = cancionDe(mt.cancionId);
     if (cc && !cc.tipo && (mt.tipo === 'adoracion' || mt.tipo === 'coros')) { await API.guardarCancion({ ...cc, tipo: mt.tipo }); canciones = await API.canciones(); }
+    // v25: al elegir o cambiar quién la canta, queda como el cantante actual de la alabanza
+    if (!mt.turno || cantante !== formatearNombre(mt.turno.cantante)) await ponerCantante(mt.cancionId, cantante);
+    if (pantalla === 'ver' && actual) actual = cancionDe(actual.id) || actual;
     prog = await API.programa();
     $('modalTurno').classList.add('oculto');
     aviso(ya ? 'Actualizado ✔' : 'Agregada al culto ✔');
@@ -2273,15 +2419,16 @@ $('btnGuardar').onclick = async () => {
   const separo = tieneAcordes($('textoLetra').value);
   if (!datos.titulo.trim()) { aviso('Escribe el nombre de la alabanza', true); return $('fTitulo').focus(); }
   if (!fTipo) return aviso('Elige en qué pestaña va', true);
-  // v24: avisa si ya hay otra alabanza con ese título (al crearla o al cambiarle el título)
+  // v25: nunca se crean copias: ni al crearla ni al cambiarle el título
   const k = claveTitulo(datos.titulo);
   if (k && (!actual || claveTitulo(actual.titulo) !== k)) {
     const otras = canciones.filter(c => c.id !== datos.id && claveTitulo(c.titulo) === k);
-    if (otras.length && !confirm(`⚠️ Ya existe una alabanza con ese título:\n\n${otras.map(c => `• «${c.titulo}» — ${c.cantante ? 'la canta ' + c.cantante : 'sin cantante'}`).join('\n')}\n\n¿Guardar de todas formas?\n(Cancelar = no guardar)`)) return;
+    if (otras.length) return yaExiste(otras, datos);
   }
   const cultoId = !actual && $('fCulto').value;
   $('btnGuardar').disabled = true;
   try {
+    if (actual) await fijarCantante(cancionDe(actual.id) || actual, datos.cantante);
     const g = await API.guardarCancion(datos);
     if (!actual && datos.cantante) guardarLocal('ultimoCantante', datos.cantante);
     if (datos.cantante.trim() && !miNombre) { miNombre = datos.cantante.trim(); guardarLocal('miNombre', miNombre); }
@@ -2292,6 +2439,48 @@ $('btnGuardar').onclick = async () => {
   } catch (e) { aviso('No se pudo guardar: ' + e.message, true); }
   $('btnGuardar').disabled = false;
 };
+// ---------- v25: «esa alabanza ya existe» ----------
+let ye = null;
+const cerrarYaExiste = () => { ye = null; $('modalYaExiste').classList.add('oculto'); };
+function yaExiste(otras, datos) {
+  const cultoId = !actual && $('fCulto').value, cu = prog.cultos.find(x => x.id === cultoId);
+  ye = { otras, datos, cultoId, editando: actual && actual.id };
+  const escrito = o => [['la letra', datos.letra, o.letra], ['los acordes', datos.acordes, o.acordes], ['las notas', datos.notas, o.notas], ['el autor', datos.autor, o.autor]]
+    .filter(([, v, ya]) => sinEspacios(v) && sinEspacios(v) !== sinEspacios(ya)).map(x => x[0]);
+  const perdido = [...new Set(otras.flatMap(escrito))];
+  $('yeTitulo').textContent = actual ? 'Ya hay otra con ese título' : 'Esa alabanza ya existe';
+  $('yeCuerpo').innerHTML = `<div class="tenue" style="font-size:14px;margin-bottom:10px">${actual ? 'No se puede cambiar el título porque quedarían dos iguales. Puedes unirlas en una sola.' : 'No se crea una copia: usa la que ya está. Tu nombre se puede poner en ella.'}</div>`
+    + otras.map(o => `<div class="opcion" style="display:block"><b>${escaparHTML(o.titulo)}</b><div class="tenue" style="font-size:13.5px">${o.cantante ? '🎤 La canta ' + escaparHTML(o.cantante) : 'Sin cantante'}${o.tono ? ' · Tono ' + escaparHTML(o.tono) : ''}</div>
+      <div class="acciones" style="margin-top:8px">${actual ? `<button class="prim chico" data-ye-unir="${o.id}">🔗 Unir con esta</button>` : `${cu ? `<button class="prim chico" data-ye-culto="${o.id}">📅 Añadirla al ${escaparHTML(fechaBonita(cu.fecha, true))}${datos.cantante ? ' · ' + escaparHTML(datos.cantante) : ''}</button>` : ''}<button class="${cu ? '' : 'prim '}chico" data-ye-abrir="${o.id}">Abrir la que ya existe</button>`}</div></div>`).join('')
+    + (actual ? '<div class="tarjeta aviso-part">⚠️ Si tocas «Unir», lo que cambiaste en esta pantalla no se guarda.</div>'
+      : perdido.length ? `<div class="tarjeta aviso-part">⚠️ Lo que escribiste (${perdido.join(', ')}) <b>no se guardará</b> en la que ya existe. Si lo necesitas, toca «Seguir escribiendo» y cópialo antes.</div>` : '')
+    + '<div class="ayuda" style="margin:0">Si de verdad es otra alabanza, ponle un título que la distinga.</div>';
+  $('modalYaExiste').classList.remove('oculto');
+}
+// pone en el culto la alabanza que ya existía, con el nombre y el tono escritos
+async function agregarExistente(c, cultoId, datos, tipo) {
+  const cantante = datos.cantante.trim();
+  const tono = datos.tono.trim() || tonoSugerido(prog, c, cantante);
+  const ya = prog.turnos.find(t => t.cultoId === cultoId && t.cancionId === c.id && mismoNombre(t.cantante || c.cantante, cantante || c.cantante));
+  await API.guardarTurno(ya ? { ...ya, cantante, tono } : { cultoId, cancionId: c.id, cantante, tono, tipo });
+  await ponerCantante(c.id, cantante);
+  prog = await API.programa();
+}
+$('modalYaExiste').onclick = async e => {
+  if (e.target.id === 'modalYaExiste' || e.target.id === 'yeSeguir') return cerrarYaExiste();
+  const b = e.target.closest('[data-ye-abrir],[data-ye-culto],[data-ye-unir]'); if (!b || !ye) return;
+  const { otras, datos, cultoId, editando } = ye, tipo = $('fTipo').value;
+  cerrarYaExiste();
+  if (b.dataset.yeAbrir) return abrir(b.dataset.yeAbrir);
+  if (b.dataset.yeUnir) { actual = null; irATab('canciones'); return abrirRepetidas([editando, b.dataset.yeUnir]); }
+  const c = cancionDe(b.dataset.yeCulto); if (!c) return;
+  try {
+    await agregarExistente(c, cultoId, datos, tipo);
+    if (datos.cantante) guardarLocal('ultimoCantante', datos.cantante);
+    abrir(c.id); aviso('Agregada al culto ✔ (sin crear copia)');
+  } catch (x) { aviso(x.message, true); }
+};
+
 $('btnBorrar').onclick = async () => {
   if (!actual) return;
   const c = { ...actual };
